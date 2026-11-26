@@ -474,8 +474,7 @@ export class ConflictResolveModal extends Modal {
     if (diffLines.length === 0) {
       content.createDiv({
         cls: "conflict-diff-skipped",
-        text: $("ui.conflict.diff_skipped") ||
-          "文件较大，已跳过逐行差异对比。可点击上方按钮选用本地/远端版本，或在右侧编辑器直接编辑。"
+        text: $("ui.conflict.diff_skipped")
       });
       return content;
     }
