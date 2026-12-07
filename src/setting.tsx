@@ -1,3 +1,6 @@
+import { Notice } from "obsidian";
+import { openSystemSync } from "./views/system-sync-view";
+import { validOtherDir, overlappingRoots } from "./lib/system_sync/scanner";
 import { App, PluginSettingTab, Setting, Platform, SearchComponent, MarkdownRenderer, Component, requestUrl, Modal, setIcon } from "obsidian";
 import { createRoot, Root } from "react-dom/client";
 import { unzipSync } from "fflate";
@@ -20,8 +23,6 @@ import { updateVaultName } from "./lib/settings/vault_name";
 export interface PluginSettings {
   /** 是否启用同步（自动上传/下载） */
   syncEnabled: boolean
-  /** 是否开启插件配置项同步 */
-  configSyncEnabled: boolean
   /** 日志记录级别 ("off", "console", "internal") */
   logEnabled: "off" | "console" | "internal"
   /** API 基础地址 */
@@ -129,7 +130,6 @@ export interface PluginSettings {
 export const DEFAULT_SETTINGS: PluginSettings = {
   // 是否自动上传
   syncEnabled: true,
-  configSyncEnabled: false,
   logEnabled: "off",
   // API 网关地址
   api: "",
@@ -805,14 +805,6 @@ export class SettingTab extends PluginSettingTab {
           $("setting.debug.reset_all_desc"),
           () => {
             void (async () => {
-              // 先运行远端配置清理逻辑
-              if (this.plugin.settings.configSyncEnabled) {
-                this.plugin.isWaitClearSync = true
-              }
-              void this.plugin.websocket.SendMessage("SettingClear", {
-                vault: this.plugin.settings.vault,
-              }).catch(e => dumpError(e))
-
               // 备份需要保留的远端核心配置
               const backup = {
                 api: this.plugin.settings.api,
@@ -940,40 +932,6 @@ export class SettingTab extends PluginSettingTab {
       }),
     )
     this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.debug.protobuf_desc"))
-
-    new Setting(set)
-      .setName($("setting.sync.clear_remote"))
-      .setDesc($("setting.sync.clear_remote_desc"))
-      .setClass("fns-setting-item-vertical")
-      .addButton((btn) => {
-        const destBtn = btn as unknown as { setDestructive(): void };
-        if (typeof destBtn.setDestructive === "function") {
-          destBtn.setDestructive();
-        } else {
-          const legacyBtn = btn as unknown as { setWarning(): void };
-          legacyBtn.setWarning();
-        }
-        btn
-          .setButtonText($("setting.sync.clear_remote"))
-          .onClick(async () => {
-            new ConfirmModal(this.app, $("setting.sync.clear_remote"), $("setting.sync.clear_remote_confirm"), () => {
-              if (this.plugin.settings.configSyncEnabled) {
-                this.plugin.isWaitClearSync = true
-              }
-              void this.plugin.websocket.SendMessage("SettingClear", {
-                vault: this.plugin.settings.vault,
-              })
-
-              btn.setDisabled(true)
-              btn.setIcon("check")
-              window.setTimeout(() => {
-                btn.setDisabled(false)
-                btn.setIcon("")
-                btn.setButtonText($("setting.sync.clear_remote"))
-              }, 5000)
-            }).open()
-          })
-      })
 
     this.renderDebugTools(set, false)
   }
@@ -1578,16 +1536,6 @@ export class SettingTab extends PluginSettingTab {
     )
     this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.sync.auto_note_desc"))
 
-    new Setting(set).setName($("setting.sync.auto_config")).setClass("fns-setting-item-checkbox").addToggle((toggle) =>
-      toggle.setValue(this.plugin.settings.configSyncEnabled).onChange(async (value) => {
-        if (value != this.plugin.settings.configSyncEnabled) {
-          this.plugin.settings.configSyncEnabled = value
-          await this.plugin.saveAndReloadServices("configSyncEnabled")
-        }
-      }),
-    )
-    this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.sync.auto_config_desc"))
-
     new Setting(set).setName($("setting.sync.binary_limit")).setClass("fns-setting-item-checkbox").addToggle((toggle) =>
       toggle.setValue(this.plugin.settings.binarySyncLimitEnabled).onChange(async (value) => {
         if (value != this.plugin.settings.binarySyncLimitEnabled) {
@@ -1791,12 +1739,16 @@ export class SettingTab extends PluginSettingTab {
       true,
     )
 
+    if (this.plugin.websocket.systemSync.supported) new Setting(set).setName($("system_sync.title")).addButton(button => button.setButtonText($("system_sync.open")).onClick(() => { void openSystemSync(this.plugin); }));
+
     this.addRuleSetting(
       set,
       $("setting.sync.config_dirs"),
       $("setting.sync.config_dirs_desc"),
       () => parseRules(this.plugin.settings.configSyncOtherDirs),
       async (rules) => {
+        const paths = rules.map(rule => rule.pattern);
+        if (paths.some(path => !validOtherDir(path, this.app.vault.configDir)) || overlappingRoots(paths).size) { new Notice($("system_sync.invalid_directories")); return; }
         this.plugin.settings.configSyncOtherDirs = JSON.stringify(rules)
         await this.plugin.saveAndReloadServices()
       },
@@ -1805,7 +1757,7 @@ export class SettingTab extends PluginSettingTab {
       $("setting.sync.config_dirs_placeholder"),
       $("ui.button.edit_dir"),
       true,
-      { onlyFolders: true, onlyHidden: false, excludeConfigDir: true },
+      { onlyFolders: true, onlyHidden: true, excludeConfigDir: true },
     )
 
     new Setting(set).setName($("setting.sync.sync_delay")).addText((text) =>

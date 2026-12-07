@@ -1,3 +1,4 @@
+import { SystemSyncClient } from "../system_sync/client";
 import { moment, Platform, normalizePath } from "obsidian";
 
 import { handleFileChunkDownload, BINARY_PREFIX_FILE_SYNC, clearUploadQueue, receiveFileUploadSessionNotFound } from "./operator_file";
@@ -77,6 +78,7 @@ export function formatAuthorizationError(data: StructuredMessageData): string {
 
 export class WebSocketManager {
   public client: WebSocketClient;
+  public readonly systemSync: SystemSyncClient;
   private plugin: FastSync;
   private currentStartHandleId = 0;
   // startupDelay 按设置文案（setting.sync.startup_delay_desc）本意是只延迟"首次"检查更新，
@@ -124,6 +126,10 @@ export class WebSocketManager {
 
   constructor(plugin: FastSync) {
     this.plugin = plugin;
+    this.systemSync = new SystemSyncClient({
+      send: (action, payload) => { void this.client.SendMessage(action, payload).catch(() => this.systemSync.disconnect()); },
+      binary: (payload, prefix) => { void this.client.SendBinary(payload, prefix).then(status => { if (status !== "sent") this.systemSync.disconnect(); }).catch(() => this.systemSync.disconnect()); },
+    }, () => this.plugin.settings.vault);
     this.client = new WebSocketClient(this.plugin, {
       getWsUrl: (count) => {
         const client = CLIENT_TYPE;
@@ -164,6 +170,7 @@ export class WebSocketManager {
         dump("Service authorization");
       },
       onClose: (client, code, reason) => {
+        this.systemSync.disconnect();
         if (this.plugin.isSyncing) {
           this.plugin.isSyncing = false;
           this.plugin.isSyncRequesting = false;
@@ -189,6 +196,11 @@ export class WebSocketManager {
       deserializeMessage: (data) => {
         return deReceivePacket(data) as unknown as { action: string;[key: string]: unknown };
       },
+    });
+
+    this.client.registerBinaryHandler("01", (data) => {
+      if (data instanceof Blob) void data.arrayBuffer().then(buffer => this.systemSync.receiveBinary(new Uint8Array(buffer)));
+      else void this.systemSync.receiveBinary(new Uint8Array(data));
     });
 
     // 绑定大流量下载 binary handler
@@ -297,6 +309,8 @@ export class WebSocketManager {
       return;
     }
 
+    if (this.systemSync.receive(msgAction, data.context ?? "", data.status ?? (data.code > 0 && data.code < 300), data.data ?? {}, data.details ?? data.message)) return;
+
     // 记录接收到的消息
     if (msgAction) {
       SyncLogManager.getInstance().logReceivedMessage(msgAction, data, this.plugin.currentSyncType);
@@ -308,6 +322,7 @@ export class WebSocketManager {
         return;
       } else {
         this.client.isAuth = true;
+        this.systemSync.negotiate(data.data ?? {});
         const paths = (data.data?.["paths"] as string[]) || [];
         this.plugin.shareIndicatorManager?.updateSharedPaths(paths);
         if (data.data) {

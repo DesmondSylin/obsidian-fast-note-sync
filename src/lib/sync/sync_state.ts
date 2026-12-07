@@ -177,8 +177,8 @@ export class SyncState {
   /** 待服务端 SettingDeleteAck 确认的路径集合 / Paths pending SettingDeleteAck */
   pendingConfigDeleteAcks = new Set<string>();
   /**
-   * 待确认的配置上传 hash 映射，等待服务端 SettingModifyAck 后再写入 configHashManager
-   * Pending config upload hash map, update configHashManager only after server SettingModifyAck
+   * 待确认的配置上传 hash 映射，等待服务端 SettingModifyAck 后再写入 pdfHashManager
+   * Pending config upload hash map, update pdfHashManager only after server SettingModifyAck
    */
   pendingConfigModifies = new Map<string, string>();
 

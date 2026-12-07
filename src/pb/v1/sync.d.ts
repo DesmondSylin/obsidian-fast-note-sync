@@ -10646,5 +10646,1001 @@ export namespace proto {
             /** Shape of a FolderSyncPageAckRequest. */
             type $Shape = proto.v1.FolderSyncPageAckRequest.$Properties;
         }
+
+        /**
+         * Properties of a SysFile.
+         * @deprecated Use proto.v1.SysFile.$Properties instead.
+         */
+        type ISysFile = proto.v1.SysFile.$Properties;
+
+        /** Represents a SysFile. */
+        class SysFile {
+
+            /**
+             * Constructs a new SysFile.
+             * @param [properties] Properties to set
+             */
+            constructor(properties?: proto.v1.SysFile.$Properties);
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+
+            /** SysFile relPath. */
+            relPath: string;
+
+            /** SysFile blobHash. */
+            blobHash: string;
+
+            /** SysFile normHash. */
+            normHash: string;
+
+            /** SysFile size. */
+            size: (number|Long);
+
+            /** SysFile mtime. */
+            mtime: (number|Long);
+
+            /**
+             * Creates a new SysFile instance using the specified properties.
+             * @param [properties] Properties to set
+             * @returns SysFile instance
+             */
+            static create(properties: proto.v1.SysFile.$Shape): proto.v1.SysFile & proto.v1.SysFile.$Shape;
+            static create(properties?: proto.v1.SysFile.$Properties): proto.v1.SysFile;
+
+            /**
+             * Encodes the specified SysFile message. Does not implicitly {@link proto.v1.SysFile.verify|verify} messages.
+             * @param message SysFile message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encode(message: proto.v1.SysFile.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Encodes the specified SysFile message, length delimited. Does not implicitly {@link proto.v1.SysFile.verify|verify} messages.
+             * @param message SysFile message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encodeDelimited(message: proto.v1.SysFile.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Decodes a SysFile message from the specified reader or buffer.
+             * @param reader Reader or buffer to decode from
+             * @param [length] Message length if known beforehand
+             * @returns {proto.v1.SysFile & proto.v1.SysFile.$Shape} SysFile
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): proto.v1.SysFile & proto.v1.SysFile.$Shape;
+
+            /**
+             * Decodes a SysFile message from the specified reader or buffer, length delimited.
+             * @param reader Reader or buffer to decode from
+             * @returns {proto.v1.SysFile & proto.v1.SysFile.$Shape} SysFile
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): proto.v1.SysFile & proto.v1.SysFile.$Shape;
+
+            /**
+             * Verifies a SysFile message.
+             * @param message Plain object to verify
+             * @returns `null` if valid, otherwise the reason why it is not
+             */
+            static verify(message: { [k: string]: unknown }): (string|null);
+
+            /**
+             * Creates a SysFile message from a plain object. Also converts values to their respective internal types.
+             * @param object Plain object
+             * @returns SysFile
+             */
+            static fromObject(object: { [k: string]: unknown }): proto.v1.SysFile;
+
+            /**
+             * Creates a plain object from a SysFile message. Also converts values to other types if specified.
+             * @param message SysFile
+             * @param [options] Conversion options
+             * @returns Plain object
+             */
+            static toObject(message: proto.v1.SysFile, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
+
+            /**
+             * Converts this SysFile to JSON.
+             * @returns JSON object
+             */
+            toJSON(): { [k: string]: unknown };
+
+            /**
+             * Gets the type url for SysFile
+             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+             * @returns The type url
+             */
+            static getTypeUrl(prefix?: string): string;
+        }
+
+        namespace SysFile {
+
+            /** Properties of a SysFile. */
+            interface $Properties {
+
+                /** SysFile relPath */
+                relPath?: (string|null);
+
+                /** SysFile blobHash */
+                blobHash?: (string|null);
+
+                /** SysFile normHash */
+                normHash?: (string|null);
+
+                /** SysFile size */
+                size?: (number|Long|null);
+
+                /** SysFile mtime */
+                mtime?: (number|Long|null);
+
+                /** Unknown fields preserved while decoding when enabled */
+                $unknowns?: Uint8Array[];
+            }
+
+            /** Shape of a SysFile. */
+            type $Shape = proto.v1.SysFile.$Properties;
+        }
+
+        /**
+         * Properties of a SysProfile.
+         * @deprecated Use proto.v1.SysProfile.$Properties instead.
+         */
+        type ISysProfile = proto.v1.SysProfile.$Properties;
+
+        /** Represents a SysProfile. */
+        class SysProfile {
+
+            /**
+             * Constructs a new SysProfile.
+             * @param [properties] Properties to set
+             */
+            constructor(properties?: proto.v1.SysProfile.$Properties);
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+
+            /** SysProfile id. */
+            id: (number|Long);
+
+            /** SysProfile vaultId. */
+            vaultId: (number|Long);
+
+            /** SysProfile name. */
+            name: string;
+
+            /** SysProfile createdAt. */
+            createdAt: string;
+
+            /** SysProfile updatedAt. */
+            updatedAt: string;
+
+            /**
+             * Creates a new SysProfile instance using the specified properties.
+             * @param [properties] Properties to set
+             * @returns SysProfile instance
+             */
+            static create(properties: proto.v1.SysProfile.$Shape): proto.v1.SysProfile & proto.v1.SysProfile.$Shape;
+            static create(properties?: proto.v1.SysProfile.$Properties): proto.v1.SysProfile;
+
+            /**
+             * Encodes the specified SysProfile message. Does not implicitly {@link proto.v1.SysProfile.verify|verify} messages.
+             * @param message SysProfile message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encode(message: proto.v1.SysProfile.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Encodes the specified SysProfile message, length delimited. Does not implicitly {@link proto.v1.SysProfile.verify|verify} messages.
+             * @param message SysProfile message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encodeDelimited(message: proto.v1.SysProfile.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Decodes a SysProfile message from the specified reader or buffer.
+             * @param reader Reader or buffer to decode from
+             * @param [length] Message length if known beforehand
+             * @returns {proto.v1.SysProfile & proto.v1.SysProfile.$Shape} SysProfile
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): proto.v1.SysProfile & proto.v1.SysProfile.$Shape;
+
+            /**
+             * Decodes a SysProfile message from the specified reader or buffer, length delimited.
+             * @param reader Reader or buffer to decode from
+             * @returns {proto.v1.SysProfile & proto.v1.SysProfile.$Shape} SysProfile
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): proto.v1.SysProfile & proto.v1.SysProfile.$Shape;
+
+            /**
+             * Verifies a SysProfile message.
+             * @param message Plain object to verify
+             * @returns `null` if valid, otherwise the reason why it is not
+             */
+            static verify(message: { [k: string]: unknown }): (string|null);
+
+            /**
+             * Creates a SysProfile message from a plain object. Also converts values to their respective internal types.
+             * @param object Plain object
+             * @returns SysProfile
+             */
+            static fromObject(object: { [k: string]: unknown }): proto.v1.SysProfile;
+
+            /**
+             * Creates a plain object from a SysProfile message. Also converts values to other types if specified.
+             * @param message SysProfile
+             * @param [options] Conversion options
+             * @returns Plain object
+             */
+            static toObject(message: proto.v1.SysProfile, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
+
+            /**
+             * Converts this SysProfile to JSON.
+             * @returns JSON object
+             */
+            toJSON(): { [k: string]: unknown };
+
+            /**
+             * Gets the type url for SysProfile
+             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+             * @returns The type url
+             */
+            static getTypeUrl(prefix?: string): string;
+        }
+
+        namespace SysProfile {
+
+            /** Properties of a SysProfile. */
+            interface $Properties {
+
+                /** SysProfile id */
+                id?: (number|Long|null);
+
+                /** SysProfile vaultId */
+                vaultId?: (number|Long|null);
+
+                /** SysProfile name */
+                name?: (string|null);
+
+                /** SysProfile createdAt */
+                createdAt?: (string|null);
+
+                /** SysProfile updatedAt */
+                updatedAt?: (string|null);
+
+                /** Unknown fields preserved while decoding when enabled */
+                $unknowns?: Uint8Array[];
+            }
+
+            /** Shape of a SysProfile. */
+            type $Shape = proto.v1.SysProfile.$Properties;
+        }
+
+        /**
+         * Properties of a SysUnit.
+         * @deprecated Use proto.v1.SysUnit.$Properties instead.
+         */
+        type ISysUnit = proto.v1.SysUnit.$Properties;
+
+        /** Represents a SysUnit. */
+        class SysUnit {
+
+            /**
+             * Constructs a new SysUnit.
+             * @param [properties] Properties to set
+             */
+            constructor(properties?: proto.v1.SysUnit.$Properties);
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+
+            /** SysUnit id. */
+            id: (number|Long);
+
+            /** SysUnit profileId. */
+            profileId: (number|Long);
+
+            /** SysUnit category. */
+            category: string;
+
+            /** SysUnit unitKey. */
+            unitKey: string;
+
+            /** SysUnit currentVersionId. */
+            currentVersionId?: (number|Long|null);
+
+            /** SysUnit updatedAt. */
+            updatedAt: string;
+
+            /** SysUnit event. */
+            event: string;
+
+            /** SysUnit unitHash. */
+            unitHash: string;
+
+            /** SysUnit size. */
+            size: (number|Long);
+
+            /**
+             * Creates a new SysUnit instance using the specified properties.
+             * @param [properties] Properties to set
+             * @returns SysUnit instance
+             */
+            static create(properties: proto.v1.SysUnit.$Shape): proto.v1.SysUnit & proto.v1.SysUnit.$Shape;
+            static create(properties?: proto.v1.SysUnit.$Properties): proto.v1.SysUnit;
+
+            /**
+             * Encodes the specified SysUnit message. Does not implicitly {@link proto.v1.SysUnit.verify|verify} messages.
+             * @param message SysUnit message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encode(message: proto.v1.SysUnit.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Encodes the specified SysUnit message, length delimited. Does not implicitly {@link proto.v1.SysUnit.verify|verify} messages.
+             * @param message SysUnit message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encodeDelimited(message: proto.v1.SysUnit.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Decodes a SysUnit message from the specified reader or buffer.
+             * @param reader Reader or buffer to decode from
+             * @param [length] Message length if known beforehand
+             * @returns {proto.v1.SysUnit & proto.v1.SysUnit.$Shape} SysUnit
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): proto.v1.SysUnit & proto.v1.SysUnit.$Shape;
+
+            /**
+             * Decodes a SysUnit message from the specified reader or buffer, length delimited.
+             * @param reader Reader or buffer to decode from
+             * @returns {proto.v1.SysUnit & proto.v1.SysUnit.$Shape} SysUnit
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): proto.v1.SysUnit & proto.v1.SysUnit.$Shape;
+
+            /**
+             * Verifies a SysUnit message.
+             * @param message Plain object to verify
+             * @returns `null` if valid, otherwise the reason why it is not
+             */
+            static verify(message: { [k: string]: unknown }): (string|null);
+
+            /**
+             * Creates a SysUnit message from a plain object. Also converts values to their respective internal types.
+             * @param object Plain object
+             * @returns SysUnit
+             */
+            static fromObject(object: { [k: string]: unknown }): proto.v1.SysUnit;
+
+            /**
+             * Creates a plain object from a SysUnit message. Also converts values to other types if specified.
+             * @param message SysUnit
+             * @param [options] Conversion options
+             * @returns Plain object
+             */
+            static toObject(message: proto.v1.SysUnit, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
+
+            /**
+             * Converts this SysUnit to JSON.
+             * @returns JSON object
+             */
+            toJSON(): { [k: string]: unknown };
+
+            /**
+             * Gets the type url for SysUnit
+             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+             * @returns The type url
+             */
+            static getTypeUrl(prefix?: string): string;
+        }
+
+        namespace SysUnit {
+
+            /** Properties of a SysUnit. */
+            interface $Properties {
+
+                /** SysUnit id */
+                id?: (number|Long|null);
+
+                /** SysUnit profileId */
+                profileId?: (number|Long|null);
+
+                /** SysUnit category */
+                category?: (string|null);
+
+                /** SysUnit unitKey */
+                unitKey?: (string|null);
+
+                /** SysUnit currentVersionId */
+                currentVersionId?: (number|Long|null);
+
+                /** SysUnit updatedAt */
+                updatedAt?: (string|null);
+
+                /** SysUnit event */
+                event?: (string|null);
+
+                /** SysUnit unitHash */
+                unitHash?: (string|null);
+
+                /** SysUnit size */
+                size?: (number|Long|null);
+
+                /** Unknown fields preserved while decoding when enabled */
+                $unknowns?: Uint8Array[];
+            }
+
+            /** Shape of a SysUnit. */
+            type $Shape = proto.v1.SysUnit.$Properties;
+        }
+
+        /**
+         * Properties of a SysVersion.
+         * @deprecated Use proto.v1.SysVersion.$Properties instead.
+         */
+        type ISysVersion = proto.v1.SysVersion.$Properties;
+
+        /** Represents a SysVersion. */
+        class SysVersion {
+
+            /**
+             * Constructs a new SysVersion.
+             * @param [properties] Properties to set
+             */
+            constructor(properties?: proto.v1.SysVersion.$Properties);
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+
+            /** SysVersion id. */
+            id: (number|Long);
+
+            /** SysVersion unitId. */
+            unitId: (number|Long);
+
+            /** SysVersion event. */
+            event: string;
+
+            /** SysVersion replacedVersionId. */
+            replacedVersionId?: (number|Long|null);
+
+            /** SysVersion unitHash. */
+            unitHash: string;
+
+            /** SysVersion size. */
+            size: (number|Long);
+
+            /** SysVersion clientName. */
+            clientName: string;
+
+            /** SysVersion createdAt. */
+            createdAt: string;
+
+            /** SysVersion fileCount. */
+            fileCount: (number|Long);
+
+            /**
+             * Creates a new SysVersion instance using the specified properties.
+             * @param [properties] Properties to set
+             * @returns SysVersion instance
+             */
+            static create(properties: proto.v1.SysVersion.$Shape): proto.v1.SysVersion & proto.v1.SysVersion.$Shape;
+            static create(properties?: proto.v1.SysVersion.$Properties): proto.v1.SysVersion;
+
+            /**
+             * Encodes the specified SysVersion message. Does not implicitly {@link proto.v1.SysVersion.verify|verify} messages.
+             * @param message SysVersion message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encode(message: proto.v1.SysVersion.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Encodes the specified SysVersion message, length delimited. Does not implicitly {@link proto.v1.SysVersion.verify|verify} messages.
+             * @param message SysVersion message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encodeDelimited(message: proto.v1.SysVersion.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Decodes a SysVersion message from the specified reader or buffer.
+             * @param reader Reader or buffer to decode from
+             * @param [length] Message length if known beforehand
+             * @returns {proto.v1.SysVersion & proto.v1.SysVersion.$Shape} SysVersion
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): proto.v1.SysVersion & proto.v1.SysVersion.$Shape;
+
+            /**
+             * Decodes a SysVersion message from the specified reader or buffer, length delimited.
+             * @param reader Reader or buffer to decode from
+             * @returns {proto.v1.SysVersion & proto.v1.SysVersion.$Shape} SysVersion
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): proto.v1.SysVersion & proto.v1.SysVersion.$Shape;
+
+            /**
+             * Verifies a SysVersion message.
+             * @param message Plain object to verify
+             * @returns `null` if valid, otherwise the reason why it is not
+             */
+            static verify(message: { [k: string]: unknown }): (string|null);
+
+            /**
+             * Creates a SysVersion message from a plain object. Also converts values to their respective internal types.
+             * @param object Plain object
+             * @returns SysVersion
+             */
+            static fromObject(object: { [k: string]: unknown }): proto.v1.SysVersion;
+
+            /**
+             * Creates a plain object from a SysVersion message. Also converts values to other types if specified.
+             * @param message SysVersion
+             * @param [options] Conversion options
+             * @returns Plain object
+             */
+            static toObject(message: proto.v1.SysVersion, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
+
+            /**
+             * Converts this SysVersion to JSON.
+             * @returns JSON object
+             */
+            toJSON(): { [k: string]: unknown };
+
+            /**
+             * Gets the type url for SysVersion
+             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+             * @returns The type url
+             */
+            static getTypeUrl(prefix?: string): string;
+        }
+
+        namespace SysVersion {
+
+            /** Properties of a SysVersion. */
+            interface $Properties {
+
+                /** SysVersion id */
+                id?: (number|Long|null);
+
+                /** SysVersion unitId */
+                unitId?: (number|Long|null);
+
+                /** SysVersion event */
+                event?: (string|null);
+
+                /** SysVersion replacedVersionId */
+                replacedVersionId?: (number|Long|null);
+
+                /** SysVersion unitHash */
+                unitHash?: (string|null);
+
+                /** SysVersion size */
+                size?: (number|Long|null);
+
+                /** SysVersion clientName */
+                clientName?: (string|null);
+
+                /** SysVersion createdAt */
+                createdAt?: (string|null);
+
+                /** SysVersion fileCount */
+                fileCount?: (number|Long|null);
+
+                /** Unknown fields preserved while decoding when enabled */
+                $unknowns?: Uint8Array[];
+            }
+
+            /** Shape of a SysVersion. */
+            type $Shape = proto.v1.SysVersion.$Properties;
+        }
+
+        /**
+         * Properties of a SysRequest.
+         * @deprecated Use proto.v1.SysRequest.$Properties instead.
+         */
+        type ISysRequest = proto.v1.SysRequest.$Properties;
+
+        /** Represents a SysRequest. */
+        class SysRequest {
+
+            /**
+             * Constructs a new SysRequest.
+             * @param [properties] Properties to set
+             */
+            constructor(properties?: proto.v1.SysRequest.$Properties);
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+
+            /** SysRequest vault. */
+            vault: string;
+
+            /** SysRequest context. */
+            context: string;
+
+            /** SysRequest profileId. */
+            profileId: (number|Long);
+
+            /** SysRequest versionId. */
+            versionId: (number|Long);
+
+            /** SysRequest name. */
+            name: string;
+
+            /** SysRequest category. */
+            category: string;
+
+            /** SysRequest unitKey. */
+            unitKey: string;
+
+            /** SysRequest configDir. */
+            configDir: string;
+
+            /** SysRequest event. */
+            event: string;
+
+            /** SysRequest clientName. */
+            clientName: string;
+
+            /** SysRequest files. */
+            files: proto.v1.SysFile.$Properties[];
+
+            /** SysRequest includeDeleted. */
+            includeDeleted: boolean;
+
+            /** SysRequest beforeId. */
+            beforeId: (number|Long);
+
+            /** SysRequest limit. */
+            limit: number;
+
+            /** SysRequest hash. */
+            hash: string;
+
+            /** SysRequest sessionId. */
+            sessionId: string;
+
+            /**
+             * Creates a new SysRequest instance using the specified properties.
+             * @param [properties] Properties to set
+             * @returns SysRequest instance
+             */
+            static create(properties: proto.v1.SysRequest.$Shape): proto.v1.SysRequest & proto.v1.SysRequest.$Shape;
+            static create(properties?: proto.v1.SysRequest.$Properties): proto.v1.SysRequest;
+
+            /**
+             * Encodes the specified SysRequest message. Does not implicitly {@link proto.v1.SysRequest.verify|verify} messages.
+             * @param message SysRequest message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encode(message: proto.v1.SysRequest.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Encodes the specified SysRequest message, length delimited. Does not implicitly {@link proto.v1.SysRequest.verify|verify} messages.
+             * @param message SysRequest message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encodeDelimited(message: proto.v1.SysRequest.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Decodes a SysRequest message from the specified reader or buffer.
+             * @param reader Reader or buffer to decode from
+             * @param [length] Message length if known beforehand
+             * @returns {proto.v1.SysRequest & proto.v1.SysRequest.$Shape} SysRequest
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): proto.v1.SysRequest & proto.v1.SysRequest.$Shape;
+
+            /**
+             * Decodes a SysRequest message from the specified reader or buffer, length delimited.
+             * @param reader Reader or buffer to decode from
+             * @returns {proto.v1.SysRequest & proto.v1.SysRequest.$Shape} SysRequest
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): proto.v1.SysRequest & proto.v1.SysRequest.$Shape;
+
+            /**
+             * Verifies a SysRequest message.
+             * @param message Plain object to verify
+             * @returns `null` if valid, otherwise the reason why it is not
+             */
+            static verify(message: { [k: string]: unknown }): (string|null);
+
+            /**
+             * Creates a SysRequest message from a plain object. Also converts values to their respective internal types.
+             * @param object Plain object
+             * @returns SysRequest
+             */
+            static fromObject(object: { [k: string]: unknown }): proto.v1.SysRequest;
+
+            /**
+             * Creates a plain object from a SysRequest message. Also converts values to other types if specified.
+             * @param message SysRequest
+             * @param [options] Conversion options
+             * @returns Plain object
+             */
+            static toObject(message: proto.v1.SysRequest, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
+
+            /**
+             * Converts this SysRequest to JSON.
+             * @returns JSON object
+             */
+            toJSON(): { [k: string]: unknown };
+
+            /**
+             * Gets the type url for SysRequest
+             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+             * @returns The type url
+             */
+            static getTypeUrl(prefix?: string): string;
+        }
+
+        namespace SysRequest {
+
+            /** Properties of a SysRequest. */
+            interface $Properties {
+
+                /** SysRequest vault */
+                vault?: (string|null);
+
+                /** SysRequest context */
+                context?: (string|null);
+
+                /** SysRequest profileId */
+                profileId?: (number|Long|null);
+
+                /** SysRequest versionId */
+                versionId?: (number|Long|null);
+
+                /** SysRequest name */
+                name?: (string|null);
+
+                /** SysRequest category */
+                category?: (string|null);
+
+                /** SysRequest unitKey */
+                unitKey?: (string|null);
+
+                /** SysRequest configDir */
+                configDir?: (string|null);
+
+                /** SysRequest event */
+                event?: (string|null);
+
+                /** SysRequest clientName */
+                clientName?: (string|null);
+
+                /** SysRequest files */
+                files?: (proto.v1.SysFile.$Properties[]|null);
+
+                /** SysRequest includeDeleted */
+                includeDeleted?: (boolean|null);
+
+                /** SysRequest beforeId */
+                beforeId?: (number|Long|null);
+
+                /** SysRequest limit */
+                limit?: (number|null);
+
+                /** SysRequest hash */
+                hash?: (string|null);
+
+                /** SysRequest sessionId */
+                sessionId?: (string|null);
+
+                /** Unknown fields preserved while decoding when enabled */
+                $unknowns?: Uint8Array[];
+            }
+
+            /** Shape of a SysRequest. */
+            type $Shape = proto.v1.SysRequest.$Properties;
+        }
+
+        /**
+         * Properties of a SysResponse.
+         * @deprecated Use proto.v1.SysResponse.$Properties instead.
+         */
+        type ISysResponse = proto.v1.SysResponse.$Properties;
+
+        /** Represents a SysResponse. */
+        class SysResponse {
+
+            /**
+             * Constructs a new SysResponse.
+             * @param [properties] Properties to set
+             */
+            constructor(properties?: proto.v1.SysResponse.$Properties);
+
+            /** Unknown fields preserved while decoding when enabled */
+            $unknowns?: Uint8Array[];
+
+            /** SysResponse profiles. */
+            profiles: proto.v1.SysProfile.$Properties[];
+
+            /** SysResponse units. */
+            units: proto.v1.SysUnit.$Properties[];
+
+            /** SysResponse versions. */
+            versions: proto.v1.SysVersion.$Properties[];
+
+            /** SysResponse files. */
+            files: proto.v1.SysFile.$Properties[];
+
+            /** SysResponse missing. */
+            missing: string[];
+
+            /** SysResponse sessionId. */
+            sessionId: string;
+
+            /** SysResponse exists. */
+            exists: boolean;
+
+            /** SysResponse profile. */
+            profile?: (proto.v1.SysProfile.$Properties|null);
+
+            /** SysResponse version. */
+            version?: (proto.v1.SysVersion.$Properties|null);
+
+            /** SysResponse hash. */
+            hash: string;
+
+            /** SysResponse size. */
+            size: (number|Long);
+
+            /** SysResponse chunkIndex. */
+            chunkIndex: number;
+
+            /**
+             * Creates a new SysResponse instance using the specified properties.
+             * @param [properties] Properties to set
+             * @returns SysResponse instance
+             */
+            static create(properties: proto.v1.SysResponse.$Shape): proto.v1.SysResponse & proto.v1.SysResponse.$Shape;
+            static create(properties?: proto.v1.SysResponse.$Properties): proto.v1.SysResponse;
+
+            /**
+             * Encodes the specified SysResponse message. Does not implicitly {@link proto.v1.SysResponse.verify|verify} messages.
+             * @param message SysResponse message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encode(message: proto.v1.SysResponse.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Encodes the specified SysResponse message, length delimited. Does not implicitly {@link proto.v1.SysResponse.verify|verify} messages.
+             * @param message SysResponse message or plain object to encode
+             * @param [writer] Writer to encode to
+             * @returns Writer
+             */
+            static encodeDelimited(message: proto.v1.SysResponse.$Properties, writer?: $protobuf.Writer): $protobuf.Writer;
+
+            /**
+             * Decodes a SysResponse message from the specified reader or buffer.
+             * @param reader Reader or buffer to decode from
+             * @param [length] Message length if known beforehand
+             * @returns {proto.v1.SysResponse & proto.v1.SysResponse.$Shape} SysResponse
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decode(reader: ($protobuf.Reader|Uint8Array), length?: number): proto.v1.SysResponse & proto.v1.SysResponse.$Shape;
+
+            /**
+             * Decodes a SysResponse message from the specified reader or buffer, length delimited.
+             * @param reader Reader or buffer to decode from
+             * @returns {proto.v1.SysResponse & proto.v1.SysResponse.$Shape} SysResponse
+             * @throws {Error} If the payload is not a reader or valid buffer
+             * @throws {$protobuf.util.ProtocolError} If required fields are missing
+             */
+            static decodeDelimited(reader: ($protobuf.Reader|Uint8Array)): proto.v1.SysResponse & proto.v1.SysResponse.$Shape;
+
+            /**
+             * Verifies a SysResponse message.
+             * @param message Plain object to verify
+             * @returns `null` if valid, otherwise the reason why it is not
+             */
+            static verify(message: { [k: string]: unknown }): (string|null);
+
+            /**
+             * Creates a SysResponse message from a plain object. Also converts values to their respective internal types.
+             * @param object Plain object
+             * @returns SysResponse
+             */
+            static fromObject(object: { [k: string]: unknown }): proto.v1.SysResponse;
+
+            /**
+             * Creates a plain object from a SysResponse message. Also converts values to other types if specified.
+             * @param message SysResponse
+             * @param [options] Conversion options
+             * @returns Plain object
+             */
+            static toObject(message: proto.v1.SysResponse, options?: $protobuf.IConversionOptions): { [k: string]: unknown };
+
+            /**
+             * Converts this SysResponse to JSON.
+             * @returns JSON object
+             */
+            toJSON(): { [k: string]: unknown };
+
+            /**
+             * Gets the type url for SysResponse
+             * @param [prefix] Custom type url prefix, defaults to `"type.googleapis.com"`
+             * @returns The type url
+             */
+            static getTypeUrl(prefix?: string): string;
+        }
+
+        namespace SysResponse {
+
+            /** Properties of a SysResponse. */
+            interface $Properties {
+
+                /** SysResponse profiles */
+                profiles?: (proto.v1.SysProfile.$Properties[]|null);
+
+                /** SysResponse units */
+                units?: (proto.v1.SysUnit.$Properties[]|null);
+
+                /** SysResponse versions */
+                versions?: (proto.v1.SysVersion.$Properties[]|null);
+
+                /** SysResponse files */
+                files?: (proto.v1.SysFile.$Properties[]|null);
+
+                /** SysResponse missing */
+                missing?: (string[]|null);
+
+                /** SysResponse sessionId */
+                sessionId?: (string|null);
+
+                /** SysResponse exists */
+                exists?: (boolean|null);
+
+                /** SysResponse profile */
+                profile?: (proto.v1.SysProfile.$Properties|null);
+
+                /** SysResponse version */
+                version?: (proto.v1.SysVersion.$Properties|null);
+
+                /** SysResponse hash */
+                hash?: (string|null);
+
+                /** SysResponse size */
+                size?: (number|Long|null);
+
+                /** SysResponse chunkIndex */
+                chunkIndex?: (number|null);
+
+                /** Unknown fields preserved while decoding when enabled */
+                $unknowns?: Uint8Array[];
+            }
+
+            /** Shape of a SysResponse. */
+            type $Shape = proto.v1.SysResponse.$Properties;
+        }
     }
 }

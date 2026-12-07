@@ -310,46 +310,8 @@ export const isInWhitelist = function (path: string, plugin: FastSync): boolean 
 /**
  * 检查配置文件路径是否被排除
  */
-export const configIsPathExcluded = function (relativePath: string, plugin: FastSync): boolean {
-  const normalizedPath = relativePath.replace(/\\/g, "/")
-  const { syncExcludeFolders, syncExcludeWhitelist } = plugin.settings
-
-  // 固定排除插件自身的数据库和缓存文件，无论如何都不进行同步
-  // Hard exclude the plugin's own database and cache files; do not sync them under any circumstances
-  const pluginSelfDir = getPluginDir(plugin)
-  if (
-    normalizedPath === `${pluginSelfDir}/configHashMap.json` ||
-    normalizedPath === `${pluginSelfDir}/fileHashMap.json` ||
-    normalizedPath === `${pluginSelfDir}/syncHashMap.json` ||
-    normalizedPath === `${pluginSelfDir}/folderSnapshot.json` ||
-    normalizedPath === `${pluginSelfDir}/conflict-notes` ||
-    normalizedPath.startsWith(`${pluginSelfDir}/conflict-notes/`)
-  ) {
-    return true
-  }
-
-  // 0. 检查白名单 (优先级最高 - 使用共享设置)
-  if (syncExcludeWhitelist) {
-    const whitelist = parseRules(syncExcludeWhitelist)
-    if (whitelist.some((rule) => isPathMatch(normalizedPath, rule.pattern, rule.caseSensitive))) {
-      return false
-    }
-  }
-
-  // 1. 检查内部排除集合 (支持左匹配) - 重要逻辑保留
-  if (Array.from(CONFIG_EXCLUDE_SET).some((p) => isPathMatch(normalizedPath, p, false))) {
-    return true
-  }
-
-  // 2. 检查用户设置的排除 (使用共享设置)
-  if (syncExcludeFolders) {
-    const rules = parseRules(syncExcludeFolders)
-    if (rules.some((rule) => isPathMatch(normalizedPath, rule.pattern, rule.caseSensitive))) {
-      return true
-    }
-  }
-
-  return false
+export const configIsPathExcluded = function (relativePath: string, _plugin: FastSync): boolean {
+  return relativePath !== "_localStorage/pdfjs.history";
 }
 
 /**

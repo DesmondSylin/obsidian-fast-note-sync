@@ -81,7 +81,11 @@ export class FileHashManager {
       const mirrored = await this.mirror.read();
       if (mirrored && this.parseAndLoad(mirrored)) {
         dump("FileHashManager: 从文件镜像恢复本地哈希缓存成功");
-        this.saveToStorage();
+        // 只回写 hashMap：此时 syncHashMap 尚未载入，若连同写出会把空表 "{}" 写进 localStorage，
+        // 使下方 loadSyncFromStorage 误判命中、并让防抖镜像写入把 syncHashMap.json 覆盖成 "{}"
+        // Write back hashMap only: syncHashMap is not loaded yet, persisting it now would store "{}" in localStorage
+        // (making loadSyncFromStorage report a hit) and overwrite syncHashMap.json via the debounced mirror write
+        this.saveHashToStorage();
         hasRestoredMap = true;
       }
     }
@@ -107,11 +111,19 @@ export class FileHashManager {
       }
     }
 
-    // 3. 数据平滑迁移：全新用户或旧版插件升级用户 (syncHashMap 尚未创建但 hashMap 已有历史数据)
+    // 3. 数据平滑迁移：旧版插件升级用户 (syncHashMap 尚未创建但 hashMap 已从 localStorage/镜像恢复历史数据)
+    //    hashMap 是刚重建的 (全新安装) 时不继承：本地哈希不代表已与服务器对齐，同步基准保持为空
+    // 3. Smooth migration for users upgrading from the old single-table plugin (hashMap restored from storage/mirror
+    //    but no syncHashMap yet). A freshly rebuilt hashMap (fresh install) is NOT inherited: local hashes are not
+    //    proof of alignment with the server, so the sync baseline stays empty.
     if (!hasRestoredSync) {
-      dump("FileHashManager: 同步基准表无数据，正在使用本地哈希缓存进行平滑继承迁移...");
-      for (const [path, cache] of this.hashMap.entries()) {
-        this.syncHashMap.set(path, cache.hash);
+      if (hasRestoredMap) {
+        dump("FileHashManager: 同步基准表无数据，正在使用本地哈希缓存进行平滑继承迁移...");
+        for (const [path, cache] of this.hashMap.entries()) {
+          this.syncHashMap.set(path, cache.hash);
+        }
+      } else {
+        dump("FileHashManager: 同步基准表无数据且本地哈希缓存为新建，同步基准保持为空");
       }
       this.saveSyncToStorage();
     }
@@ -228,8 +240,11 @@ export class FileHashManager {
         await Promise.all(Array.from(hashInFlight));
       }
 
-      // 保存到 localStorage
-      this.saveToStorage();
+      // 只保存 hashMap：initialize() 此时尚未载入同步基准表，连同写出会把空表覆盖到 localStorage 与镜像
+      // (手动重建 rebuild 之后会自行写入同步基准)
+      // Persist hashMap only: initialize() has not loaded the sync baseline yet, writing it now would overwrite
+      // localStorage and the mirror with an empty table (the manual rebuild writes the baseline itself afterwards)
+      this.saveHashToStorage();
 
       notice.setMessage(`文件哈希映射初始化完成! 共处理 ${totalFiles} 个文件`);
       window.setTimeout(() => notice.hide(), 3000);
@@ -387,6 +402,17 @@ export class FileHashManager {
    * 保存哈希映射到 localStorage，同时镜像写入文件 (兜底移动端 localStorage 被清除)
    */
   private saveToStorage(): void {
+    this.saveHashToStorage();
+
+    // 同步保存基准哈希表
+    this.saveSyncToStorage();
+  }
+
+  /**
+   * 只保存本地哈希缓存 (hashMap) 到 localStorage 与文件镜像，不触碰同步基准表
+   * Persist the local hash cache (hashMap) only, leaving the sync baseline untouched
+   */
+  private saveHashToStorage(): void {
     let data: string;
     try {
       const obj = Object.fromEntries(this.hashMap);
@@ -406,9 +432,6 @@ export class FileHashManager {
 
     // 即使 localStorage 写入失败 (如配额)，镜像写入也照常进行
     this.mirror.scheduleWrite(data);
-
-    // 同步保存基准哈希表
-    this.saveSyncToStorage();
   }
 
   private saveSyncToStorage(): void {

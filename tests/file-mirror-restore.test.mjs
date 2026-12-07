@@ -87,7 +87,14 @@ const fhmRequireStub = (id) => {
 const { FileHashManager } = loadModule("src/lib/storage/file_hash_manager.ts", fhmRequireStub);
 
 // --- 假 plugin：localStorage 用 Map，vault.adapter 用 Map（内存文件系统） ---
-function makeFakePlugin(localStorageMap, fileMap, { onGetFiles } = {}) {
+// vaultFiles: { "path.md": "内容" } —— 让重建路径遍历到真实的 md 文件（默认 vault 为空）
+function makeFakePlugin(localStorageMap, fileMap, { onGetFiles, vaultFiles = {} } = {}) {
+  const tfiles = Object.entries(vaultFiles).map(([p, content]) => ({
+    path: p,
+    extension: "md",
+    stat: { mtime: 1000, size: content.length },
+    content,
+  }));
   return {
     manifest: { id: "fast-note-sync", dir: ".obsidian/plugins/fast-note-sync" },
     settings: {},
@@ -102,8 +109,9 @@ function makeFakePlugin(localStorageMap, fileMap, { onGetFiles } = {}) {
         getName: () => "TestVault",
         getFiles: () => {
           if (onGetFiles) onGetFiles();
-          return [];
+          return tfiles;
         },
+        read: async (file) => file.content,
         adapter: {
           exists: async (p) => fileMap.has(p),
           read: async (p) => {
@@ -120,6 +128,7 @@ function makeFakePlugin(localStorageMap, fileMap, { onGetFiles } = {}) {
 }
 
 const MIRROR_PATH = ".obsidian/plugins/fast-note-sync/fileHashMap.json";
+const SYNC_MIRROR_PATH = ".obsidian/plugins/fast-note-sync/syncHashMap.json";
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // === 场景 A：写入哈希 → flush → localStorage 与镜像文件都有数据 ===
@@ -152,6 +161,18 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   assert.equal(mgr2.getPathHash("notes/a.md"), "hash-a", "应从镜像恢复哈希");
   assert.equal(mgr2.getValidHash("img/b.png", 222, 20), "hash-b", "mtime/size 应一并恢复");
   assert.equal(ls.has("fns-fileHashMap"), true, "恢复后应回写 localStorage");
+
+  // 恢复 hashMap 的过程不得把空的同步基准表写回 localStorage，更不能让防抖镜像写入把 syncHashMap.json 覆盖成 "{}"
+  // Restoring hashMap must not persist an empty sync baseline, nor let the debounced mirror write wipe syncHashMap.json
+  // 展开成宿主 realm 的数组：vm 内建立的数组 prototype 不同，deepStrictEqual 会误判
+  assert.deepEqual([...mgr2.getAllPaths()].sort(), ["img/b.png", "notes/a.md"], "同步基准应一并从镜像恢复");
+  mgr2.flush();
+  await sleep(20);
+  assert.deepEqual(
+    JSON.parse(filesA.get(SYNC_MIRROR_PATH)),
+    { "notes/a.md": "hash-a", "img/b.png": "hash-b" },
+    "恢复后同步基准镜像文件不应被覆盖为空表",
+  );
 }
 
 // === 场景 C：localStorage 与镜像均无 → 走重建路径（getFiles 被调用），不报错 ===
@@ -176,6 +197,39 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await mgr.initialize();
   assert.equal(mgr.getPathHash("old/n.md"), "h-old", "旧 key 数据应可读到");
   assert.equal(ls.has("fns-fileHashMap"), true, "旧 key 数据应迁移到稳定 key");
+}
+
+// === 场景 E：localStorage 与哈希镜像都没了，只剩同步基准镜像 → 重建 hashMap 不得把它覆盖成空表 ===
+{
+  const ls = new Map();
+  const files = new Map();
+  const baseline = { "notes/a.md": "hash-a", "img/b.png": "hash-b" };
+  files.set(SYNC_MIRROR_PATH, JSON.stringify(baseline));
+  const plugin = makeFakePlugin(ls, files, { vaultFiles: { "notes/a.md": "# a\n" } });
+  const mgr = new FileHashManager(plugin);
+  await mgr.initialize();
+
+  assert.deepEqual([...mgr.getAllPaths()].sort(), ["img/b.png", "notes/a.md"], "重建 hashMap 时应仍从同步基准镜像恢复基准");
+  assert.equal(mgr.getPathHash("notes/a.md"), "hash-a");
+  mgr.flush();
+  await sleep(20);
+  assert.deepEqual(JSON.parse(files.get(SYNC_MIRROR_PATH)), baseline, "重建后同步基准镜像文件不应被覆盖为空表");
+}
+
+// === 场景 F：全新安装（本机有文件，localStorage 与镜像都没有）→ 同步基准保持为空，不继承本地哈希 ===
+// 钉住现行语义（重建路径修正前后都应成立）：全新用户没有「已与服务器对齐」的基准，本地哈希不能充当基准
+// Pin the current semantics (must hold before and after the rebuild-path fix): a fresh install has no
+// server-aligned baseline, and local hashes must not stand in for one
+{
+  const ls = new Map();
+  const files = new Map();
+  const plugin = makeFakePlugin(ls, files, { vaultFiles: { "notes/a.md": "# a\n", "notes/b.md": "# b\n" } });
+  const mgr = new FileHashManager(plugin);
+  await mgr.initialize();
+
+  assert.equal(mgr.getValidHash("notes/a.md", 1000, 4) !== null, true, "本地哈希缓存应已建立");
+  assert.deepEqual([...mgr.getAllPaths()], [], "全新安装的同步基准应为空");
+  assert.equal(mgr.getPathHash("notes/a.md"), null);
 }
 
 console.log("file-mirror-restore.test.mjs: all scenarios passed");

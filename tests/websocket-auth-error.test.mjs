@@ -5,7 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 
 const root = path.resolve(import.meta.dirname, "..");
-const sourcePath = path.join(root, "src", "lib", "websocket.ts");
+const sourcePath = path.join(root, "src", "lib", "sync", "websocket_manager.ts");
 const source = fs.readFileSync(sourcePath, "utf8");
 
 const transpiled = ts.transpileModule(source, {
@@ -22,16 +22,17 @@ const requireStub = (id) => {
   switch (id) {
     case "obsidian":
       return { moment: Object.assign(() => ({ format: () => "" }), { locale: () => "zh-cn" }), Platform: {} };
-    case "./helps":
+    case "../utils/helpers":
       return {
         dump: () => undefined,
+        safeStringify: (value) => typeof value === "object" ? JSON.stringify(value) : String(value),
         isWsUrl: () => true,
         addRandomParam: (value) => value,
         isPathExcluded: () => false,
         isVersionNew: () => false,
         showSyncNotice: () => undefined,
       };
-    case "./file_operator":
+    case "./operator_file":
       return {
         handleFileChunkDownload: () => undefined,
         BINARY_PREFIX_FILE_SYNC: "fs",
@@ -46,8 +47,14 @@ const requireStub = (id) => {
       };
     case "./sync_log_manager":
       return { SyncLogManager: { getInstance: () => ({ logReceivedMessage: () => undefined, logSentMessage: () => undefined }) } };
-    case "../i18n/lang":
+    case "../../i18n/lang":
       return { $: (key) => key };
+    case "../system_sync/client":
+    case "../../pb/protobuf_mapper":
+    case "./websocket_action":
+    case "./websocket_client":
+    case "../utils/types":
+      return {};
     default:
       throw new Error(`Unexpected require: ${id}`);
   }

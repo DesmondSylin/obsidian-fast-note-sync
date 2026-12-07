@@ -1,8 +1,8 @@
 import { TFolder, TFile, normalizePath } from "obsidian";
 
 import { receiveFileUpload, receiveFileSyncUpdate, receiveFileSyncDelete, receiveFileSyncMtime, receiveFileSyncChunkDownload, receiveFileSyncEnd, checkAndUploadAttachments, receiveFileSyncRename, receiveFileRenameAck, receiveFileUploadAck, receiveFileDeleteAck, isPluginUnloading } from "./operator_file";
-import { hashContent, hashContentAsync, dump, isPathExcluded, isFolderSyncPathExcluded, configIsPathExcluded, getConfigSyncCustomDirs, generateUUID, showSyncNotice, isLargeBinarySyncRisk, describeBinarySyncLimit, hashFileAsync, formatFileSize, yieldToMain, getPluginDir } from "../utils/helpers";
-import { receiveConfigSyncModify, receiveConfigUpload, receiveConfigSyncMtime, receiveConfigSyncDelete, receiveConfigSyncEnd, configAllPaths, receiveConfigSyncClear, receiveConfigModifyAck, receiveConfigDeleteAck } from "./operator_config";
+import { hashContent, hashContentAsync, dump, isPathExcluded, isFolderSyncPathExcluded, configIsPathExcluded, generateUUID, showSyncNotice, isLargeBinarySyncRisk, hashFileAsync, yieldToMain, getPluginDir } from "../utils/helpers";
+import { receiveConfigSyncModify, receiveConfigUpload, receiveConfigSyncMtime, receiveConfigSyncDelete, receiveConfigSyncEnd, receiveConfigSyncClear, receiveConfigModifyAck, receiveConfigDeleteAck } from "./operator_config";
 import { receiveNoteSyncModify, receiveNoteUpload, receiveNoteSyncMtime, receiveNoteSyncDelete, receiveNoteSyncEnd, receiveNoteSyncRename, receiveNoteModifyAck, receiveNoteRenameAck, receiveNoteDeleteAck } from "./operator_note";
 import { SyncMode, SnapFile, SnapFolder, SyncEndData, PathHashFile, NoteSyncData, FileSyncData, ConfigSyncData, FolderSyncData } from "../utils/types";
 import { receiveFolderSyncModify, receiveFolderSyncDelete, receiveFolderSyncRename, receiveFolderSyncEnd } from "./operator_folder";
@@ -62,12 +62,12 @@ export const resetSettingSyncTime = async (plugin: FastSync, silent = false) => 
 
 export const rebuildAllHashes = async (plugin: FastSync) => {
   await plugin.fileHashManager.rebuildHashMap();
-  await plugin.configHashManager.rebuildHashMap();
+  await plugin.pdfHashManager.rebuildHashMap();
 };
 
 export const clearAllHashes = async (plugin: FastSync) => {
   plugin.fileHashManager.clearAll();
-  plugin.configHashManager.clearAll();
+  plugin.pdfHashManager.clearAll();
 };
 
 type ScannedHashMap = Map<string, { hash: string; mtime: number; size: number }>;
@@ -156,7 +156,7 @@ export function checkSyncCompletion(plugin: FastSync, intervalId?: number, syncS
   const folderSyncDone = plugin.progressTracker.isTypeFullyDone('folder');
 
   const allSyncDone = (!plugin.settings.syncEnabled || (noteSyncDone && folderSyncDone && fileSyncDone)) &&
-    (!plugin.settings.configSyncEnabled || configSyncDone);
+    (!plugin.settings.pdfSyncEnabled || configSyncDone);
 
   const allDownloadsComplete = plugin.fileDownloadSessions.size === 0;
   const bufferCleared = bufferedAmount === 0;
@@ -494,10 +494,10 @@ async function receiveSyncEndWrapper(data: unknown, plugin: FastSync, type: "not
     // 同步结束，强制落盘本轮防抖累积的快照写入
     plugin.folderSnapshotManager.flush();
   } else if (type === "config") {
-    if (plugin.configHashManager && plugin.configHashManager.isReady()) {
-      plugin.configHashManager.removeFileHashes(plugin.pendingDeleteConfigPaths)
+    if (plugin.pdfHashManager && plugin.pdfHashManager.isReady()) {
+      plugin.pdfHashManager.removeFileHashes(plugin.pendingDeleteConfigPaths)
       // 同步结束，提交本轮同步中可能产生的待确认上传 hash
-      await plugin.configHashManager.setFileHashes(plugin.pendingConfigModifies, async (path) => {
+      await plugin.pdfHashManager.setFileHashes(plugin.pendingConfigModifies, async (path) => {
         const isVirtual = path.startsWith(plugin.localStorageManager.syncPathPrefix)
         if (isVirtual) return { mtime: Date.now(), size: plugin.localStorageManager.getItemValue(plugin.localStorageManager.pathToKey(path) || "")?.length || 0 }
         try {
@@ -511,9 +511,9 @@ async function receiveSyncEndWrapper(data: unknown, plugin: FastSync, type: "not
     plugin.pendingConfigModifies.clear()
     plugin.localStorageManager.clearPending('pendingConfigModifies')
     // 同步结束，提交扫描阶段计算出的哈希 (Commit hashes calculated during scan)
-    commitScannedHashes(plugin.scannedConfigHashes, (m) => plugin.configHashManager.bulkSetFromScanned(m));
+    commitScannedHashes(plugin.scannedConfigHashes, (m) => plugin.pdfHashManager.bulkSetFromScanned(m));
     // 同步结束，强制落盘本轮防抖累积的哈希写入
-    plugin.configHashManager.flush();
+    plugin.pdfHashManager.flush();
   }
 
   //dddd
@@ -630,7 +630,7 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
         activeTypes.push('file');
       }
     }
-    if (plugin.settings.configSyncEnabled && shouldSyncConfigs) {
+    if (plugin.settings.pdfSyncEnabled && shouldSyncConfigs) {
       activeTypes.push('setting');
     }
     plugin.progressTracker.reset(activeTypes);
@@ -679,7 +679,7 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
         expectedCount += 1; // FileSync
       }
     }
-    if (plugin.settings.configSyncEnabled && shouldSyncConfigs) expectedCount += 1;
+    if (plugin.settings.pdfSyncEnabled && shouldSyncConfigs) expectedCount += 1;
     plugin.expectedSyncCount = expectedCount;
     if (expectedCount === 0) {
       plugin.updateStatusBar("");
@@ -687,14 +687,14 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
       return;
     }
 
-    if (plugin.settings.isShowNotice && (plugin.settings.syncEnabled || plugin.settings.configSyncEnabled)) {
+    if (plugin.settings.isShowNotice && (plugin.settings.syncEnabled || plugin.settings.pdfSyncEnabled)) {
       showSyncNotice($("ui.status.starting"));
     }
     plugin.updateStatusBar($("ui.status.syncing"), 0, 1);
 
     // --- 新增：初始化哈希扫描日志 ---
     const hashingLogId = `hashing-${context}`;
-    if (plugin.settings.syncEnabled || plugin.settings.configSyncEnabled) {
+    if (plugin.settings.syncEnabled || plugin.settings.pdfSyncEnabled) {
       SyncLogManager.getInstance().addOrUpdateLog({
         id: hashingLogId,
         type: 'info',
@@ -718,7 +718,7 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
     } else if (plugin.settings.cloudPreviewEnabled && !plugin.settings.cloudPreviewTypeRestricted) {
       plugin.fileSyncEnd = true;
     }
-    if (!(plugin.settings.configSyncEnabled && shouldSyncConfigs)) {
+    if (!(plugin.settings.pdfSyncEnabled && shouldSyncConfigs)) {
       plugin.configSyncEnd = true;
     }
 
@@ -727,7 +727,7 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
       let processedCount = 0;
       const totalFiles = list.length;
       // 简单预估配置数量，用于合并进度条
-      const estimatedConfigCount = plugin.settings.configSyncEnabled ? 100 : 0;
+      const estimatedConfigCount = plugin.settings.pdfSyncEnabled ? 100 : 0;
       const totalToProcess = totalFiles + estimatedConfigCount;
 
       // --- PERF: Limit hash computations per sync cycle ---
@@ -979,96 +979,10 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
       }
     }
 
-    const configDirs = [plugin.app.vault.configDir, ...getConfigSyncCustomDirs(plugin)]
-    const configPaths = plugin.settings.configSyncEnabled && shouldSyncConfigs ? await configAllPaths(configDirs, plugin) : [];
-
-    let configCount = 0;
-    const totalConfigs = configPaths.length;
-    // 获取已处理的基础文件数，用于连续进度条
-    const baseProcessedCount = plugin.settings.syncEnabled ? plugin.app.vault.getAllLoadedFiles().length : 0;
-    const overallTotal = baseProcessedCount + totalConfigs;
-
-    for (const path of configPaths) {
-      if (++configCount % 20 === 0) { // 已将 50 优化为 20
-        await sleep(0);
-        if (isPluginUnloading) {
-          plugin.syncState.activeSyncContext = null; // 插件卸载中，清空上下文 / Plugin unloading, reset the context
-          return;
-        }
-        // 同上：被新一轮同步取代时立即退出配置扫描
-        // Same as above: abort the config scan once superseded by a newer sync
-        if (plugin.syncState.activeSyncContext !== context) {
-          dump(`[SyncContext] Scan (context=${context}) superseded, aborting config scan.`);
-          return;
-        }
-        const pct = overallTotal > 0 ? Math.floor(((baseProcessedCount + configCount) / overallTotal) * 100) : 100;
-        plugin.progressTracker.recordHashProgress(pct);
-        SyncLogManager.getInstance().addOrUpdateLog({
-          id: hashingLogId,
-          type: 'info',
-          action: `VaultScanning_${plugin.currentSyncType}`,
-          status: 'pending',
-          progress: pct,
-          message: `${plugin.currentSyncType === 'full' ? '⚙️ 正在全量扫描配置' : '⚙️ 正在增量扫描配置'}... (${configCount}/${totalConfigs})`
-        });
-      }
-
-      try {
-        if (configIsPathExcluded(path, plugin)) continue;
-        const fullPath = normalizePath(path);
-        const stat = await plugin.app.vault.adapter.stat(fullPath);
-        if (!stat) continue;
-        if (isLargeBinarySyncRisk(stat.size, plugin)) {
-          dump(`Skip scanning large config file (${describeBinarySyncLimit(plugin)} limit): ${path}`, stat.size);
-          continue;
-        }
-        if (isLoadLastTime
-          && stat.mtime < Number(plugin.localStorageManager.getMetadata("lastConfigSyncTime"))
-          && !plugin.pendingConfigModifies.has(path)) continue;
-
-        // 处理大配置文件时更新消息
-        if (stat.size > 2 * 1024 * 1024) {
-          SyncLogManager.getInstance().addOrUpdateLog({
-            id: hashingLogId,
-            type: 'info',
-            action: `VaultScanning_${plugin.currentSyncType}`,
-            message: `⚙️ 正在哈希配置: ${path.split('/').pop()} (${formatFileSize(stat.size)})`
-          });
-        }
-
-        // 尝试从缓存获取有效的哈希 (Try to get valid hash from cache)
-        let contentHash = plugin.configHashManager.getValidHash(path, stat.mtime, stat.size);
-        if (contentHash === null) {
-          try {
-            contentHash = await hashFileAsync(plugin.app, path);
-            // 暂存哈希，待同步结束时统一存入 (Temporarily store hash, commit on sync end)
-            plugin.scannedConfigHashes.set(path, { hash: contentHash, mtime: stat.mtime, size: stat.size });
-            // 注意：hashFileAsync 内部已经带了 [Calc] 类型的 dump
-          } catch (e) {
-            console.warn(`[FastNoteSync] 哈希配置失败，跳过: ${path}`, e);
-            continue;
-          }
-        } else {
-          dump(`[HashConfig] [Cache] path=${path} size=${formatFileSize(stat.size)} hash=${contentHash}`)
-        }
-
-        configs.push({
-          path: path,
-          pathHash: hashContent(path),
-          contentHash: contentHash,
-          mtime: stat.mtime,
-          ctime: stat.ctime,
-          size: stat.size
-        });
-      } catch (e) {
-        const errorMsg = e instanceof Error ? e.message : String(e);
-        console.warn(`[FastNoteSync] 跳过异常配置文件 ${path}: ${errorMsg}`);
-        dump(`Error processing config file ${path}:`, e);
-      }
-    }
+    const configPaths: string[] = [];
 
     // 加入 LocalStorage 同步项
-    if (plugin.settings.configSyncEnabled && shouldSyncConfigs) {
+    if (plugin.settings.pdfSyncEnabled && shouldSyncConfigs) {
       const storageConfigs = await plugin.localStorageManager.getStorageConfigs();
       for (const sc of storageConfigs) {
         configs.push(sc);
@@ -1076,9 +990,9 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
     }
 
     // 检测被删除的配置文件 (对比哈希表和本地配置)
-    if (plugin.settings.configSyncEnabled && shouldSyncConfigs && plugin.settings.offlineDeleteSyncEnabled) {
-      if (plugin.configHashManager && plugin.configHashManager.isReady()) {
-        const trackedConfigPaths = plugin.configHashManager.getAllPaths();
+    if (plugin.settings.pdfSyncEnabled && shouldSyncConfigs && plugin.settings.offlineDeleteSyncEnabled) {
+      if (plugin.pdfHashManager && plugin.pdfHashManager.isReady()) {
+        const trackedConfigPaths = plugin.pdfHashManager.getAllPaths();
         const localConfigPathsSet = new Set(configPaths);
 
         // 添加 LocalStorage 虚拟路径
@@ -1094,10 +1008,10 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
           }
         }
       }
-    } else if (plugin.settings.configSyncEnabled && shouldSyncConfigs && isLoadLastTime) {
+    } else if (plugin.settings.pdfSyncEnabled && shouldSyncConfigs && isLoadLastTime) {
       // 增量同步且未开启离线删除同步：检测缺失的配置文件
-      if (plugin.configHashManager && plugin.configHashManager.isReady()) {
-        const trackedConfigPaths = plugin.configHashManager.getAllPaths();
+      if (plugin.pdfHashManager && plugin.pdfHashManager.isReady()) {
+        const trackedConfigPaths = plugin.pdfHashManager.getAllPaths();
         const localConfigPathsSet = new Set(configPaths);
 
         // 添加 LocalStorage 虚拟路径
@@ -1138,7 +1052,7 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
     folderData.context = context;
 
     // --- 结束哈希扫描日志 ---
-    if (plugin.settings.syncEnabled || plugin.settings.configSyncEnabled) {
+    if (plugin.settings.syncEnabled || plugin.settings.pdfSyncEnabled) {
       SyncLogManager.getInstance().addOrUpdateLog({
         id: hashingLogId,
         type: 'info',
@@ -1630,7 +1544,7 @@ export const handleRequestSend = async function (plugin: FastSync, syncMode: Syn
     }
   }
 
-  if (plugin.settings.configSyncEnabled && shouldSyncConfigs) {
+  if (plugin.settings.pdfSyncEnabled && shouldSyncConfigs) {
     // 分批发送 SettingSync（配置同步），与上方三类并发发出
     // Batch-send SettingSync (config sync), dispatched concurrently with the three types above
     // 注意：客户端发送字段名为 settings / delSettings / missingSettings（非 configs）
@@ -1678,10 +1592,10 @@ export const handleRequestSend = async function (plugin: FastSync, syncMode: Syn
     }
   }
 
-  if (plugin.settings.configSyncEnabled && shouldSyncConfigs) {
+  if (plugin.settings.pdfSyncEnabled && shouldSyncConfigs) {
     // 将已删除配置路径加入 pending set，等待 SettingSyncEnd 确认服务端已处理后再移除
     // Populate pending config delete set; remove from hashManager only after SettingSyncEnd
-    if (plugin.settings.offlineDeleteSyncEnabled && plugin.configHashManager && plugin.configHashManager.isReady()) {
+    if (plugin.settings.offlineDeleteSyncEnabled && plugin.pdfHashManager && plugin.pdfHashManager.isReady()) {
       plugin.pendingDeleteConfigPaths = new Set(configData.delConfigs.map(i => i.path));
     }
   }

@@ -232,7 +232,7 @@ export class LocalStorageManager {
             // dump("[LocalStorageManager] Skip check: First sync not completed.");
             return;
         }
-        if (!this.plugin.settings.configSyncEnabled) {
+        if (!this.plugin.settings.pdfSyncEnabled || this.plugin.settings.readonlySyncEnabled) {
             // dump("[LocalStorageManager] Skip check: Config sync disabled.");
             return;
         }

@@ -33,6 +33,33 @@ export interface NoteHistoryDetail {
     createdAt: string;
 }
 
+/** cursor 分页接口的一批结果 */
+export interface NoteHistoryCursorPage {
+    list: NoteHistoryItem[];
+    hasMore: boolean;
+    nextCursor: string;
+}
+
+/** cursor 分页接口的请求选项 */
+export interface NoteHistoryCursorOptions {
+    /** 上一批回传的 nextCursor；首批留空 */
+    cursor?: string;
+    /** 只列出建立时间早于此时间的版本（毫秒 epoch，不含） */
+    before?: number;
+    limit?: number;
+}
+
+/** 服务端不支持该接口（旧版服务端对未知路由回业务码 304） */
+export class UnsupportedApiError extends Error {
+    constructor(message = "API is not supported by the server") {
+        super(message);
+        this.name = "UnsupportedApiError";
+    }
+}
+
+/** 旧版服务端对未知路由回传的业务码（ErrorNotFoundAPI） */
+const API_NOT_FOUND_CODE = 304;
+
 export interface UserDTO {
     uid: number;
     username: string;
@@ -409,6 +436,53 @@ export class HttpApiService {
             }
             throw e;
         }
+    }
+
+    /**
+     * 以 cursor 分页获取笔记历史列表（由新到旧，仅 metadata）。
+     * 旧版服务端没有这个接口，会回业务码 304，此时抛出 UnsupportedApiError 供调用方退回页码分页。
+     */
+    async getNoteHistoryCursor(path: string, options: NoteHistoryCursorOptions = {}): Promise<NoteHistoryCursorPage> {
+        const params = new URLSearchParams({
+            vault: this.plugin.settings.vault,
+            path: path,
+            pathHash: hashContent(path),
+            limit: String(options.limit ?? 20)
+        });
+        if (options.cursor) params.set("cursor", options.cursor);
+        if (options.before && options.before > 0) params.set("before", String(options.before));
+
+        const endpoint = `/api/note/histories/cursor?${params.toString()}`;
+
+        let result: { status: number, json: unknown };
+        try {
+            result = await this.request(endpoint, { method: "GET" });
+        } catch (e) {
+            // 只转换网络层错误；下面的业务错误不应被改写成「无法连接」
+            if (e instanceof Error && e.message.includes('fetch')) {
+                throw new Error("无法连接到服务器，请检查网络连接");
+            }
+            throw e;
+        }
+
+        const { status, json } = result;
+        if ((json as ApiResponse | null)?.code === API_NOT_FOUND_CODE) {
+            throw new UnsupportedApiError();
+        }
+        if (status !== 200) {
+            throw new Error(`HTTP ${status}: Failed to load history list`);
+        }
+
+        const res = json as ApiResponse<Partial<NoteHistoryCursorPage>>;
+        if (!this.isSuccess(res)) {
+            throw new Error(res?.message || "Failed to load history list");
+        }
+
+        return {
+            list: res.data?.list || [],
+            hasMore: !!res.data?.hasMore,
+            nextCursor: res.data?.nextCursor || ""
+        };
     }
 
     /**

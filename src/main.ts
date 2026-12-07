@@ -3,13 +3,14 @@ import { Plugin, Platform, addIcon } from "obsidian";
 import { dump, dumpError, checkAndNotifyCaseConflict, setLogEnabled, isPathMatch, parseRules, stringifyRules, getPluginDir, showSyncNotice, loadApiToken, saveApiToken, loadApiUrl, saveApiUrl, loadVault, saveVault, loadAutoRedirect, saveAutoRedirect, loadWsPreProbe, saveWsPreProbe, obfuscateToken } from "./lib/utils/helpers";
 import { clearAllTempChunks, abortAllFileOperations, resetFileOperations } from "./lib/sync/operator_file";
 import { SettingTab, PluginSettings, DEFAULT_SETTINGS } from "./setting";
+import { SystemSyncView, SYSTEM_SYNC_VIEW, openSystemSync } from "./views/system-sync-view";
 import { SyncLogView, SYNC_LOG_VIEW_TYPE } from "./views/sync-log-view";
 import { ShareIndicatorManager } from "./lib/ui/share_indicator_manager";
 import { FolderSnapshotManager } from "./lib/storage/folder_snapshot_manager";
 import { AppWithInternal } from "./lib/utils/types";
 import { LocalStorageManager } from "./lib/storage/local_storage_manager";
 import { ConcurrencyLimiter } from "./lib/sync/concurrency_limiter";
-import { ConfigHashManager } from "./lib/storage/config_hash_manager";
+import { PdfHashManager } from "./lib/storage/pdf_hash_manager";
 import { RecycleBinModal } from "./views/recycle-bin-modal";
 import { FileCloudPreview } from "./lib/storage/file_cloud_preview";
 import { FileHashManager } from "./lib/storage/file_hash_manager";
@@ -17,13 +18,12 @@ import { DebugLogManager } from "./lib/utils/debug_log_manager";
 import { SyncLogManager } from "./lib/sync/sync_log_manager";
 import { DebugLogModal } from "./views/debug-log-modal";
 import { VersionManager } from "./lib/utils/version_manager";
-import { ConfigManager } from "./lib/sync/config_manager";
 import { EventManager } from "./lib/utils/events_manager";
 import { WebSocketManager } from "./lib/sync/websocket_manager";
 import { MenuManager } from "./lib/ui/menu_manager";
 import { LockManager } from "./lib/sync/lock_manager";
 import { handleSync, cancelSync } from "./lib/sync/operator";
-import { cleanupConfigReloadTimer } from "./lib/sync/operator_config";
+import { migrateSystemSettings } from "./lib/system_sync/settings_migration";
 import { HttpApiService } from "./lib/api/http_api_service";
 import { SyncState } from "./lib/sync/sync_state";
 import { RuntimeConfig } from "./lib/sync/runtime_config";
@@ -54,14 +54,13 @@ export default class FastSync extends Plugin {
   api: HttpApiService                             // HTTP API 服务
   websocket: WebSocketManager                     // WebSocket 客户端
   versionManager: VersionManager                  // 版本提示与自动升级管理器
-  configManager: ConfigManager                    // 配置管理器
   lockManager: LockManager                        // 锁管理器
   concurrencyLimiter: ConcurrencyLimiter          // 并发管理器
   eventManager: EventManager                      // 事件管理器
   menuManager: MenuManager                        // 菜单管理器
   shareIndicatorManager: ShareIndicatorManager    // 分享指示器管理器 / Share indicator manager
   fileHashManager: FileHashManager                // 文件哈希管理器
-  configHashManager: ConfigHashManager            // 配置哈希管理器
+  pdfHashManager: PdfHashManager            // 配置哈希管理器
   localStorageManager: LocalStorageManager        // 本地存储管理器
   fileCloudPreview: FileCloudPreview              // 云端文件预览管理器
   folderSnapshotManager: FolderSnapshotManager    // 文件夹快照管理器
@@ -495,6 +494,12 @@ export default class FastSync extends Plugin {
       // 1. 初始化统计和日志 (UI)
       void SyncLogManager.getInstance().init(this)
       this.registerView(SYNC_LOG_VIEW_TYPE, (leaf) => new SyncLogView(leaf, this))
+      this.registerView(SYSTEM_SYNC_VIEW, leaf => new SystemSyncView(leaf, this));
+      this.addCommand({ id: "manual-system-sync", name: $("system_sync.title"), checkCallback: checking => {
+        if (!this.websocket.systemSync.supported) return false;
+        if (!checking) void openSystemSync(this);
+        return true;
+      } });
 
       // 2. 注册命令
       this.addCommand({
@@ -537,17 +542,16 @@ export default class FastSync extends Plugin {
       // 4. 初始化功能管理器 (实例化)
       this.fileCloudPreview = new FileCloudPreview(this)
       this.fileHashManager = new FileHashManager(this)
-      this.configHashManager = new ConfigHashManager(this)
+      this.pdfHashManager = new PdfHashManager(this)
       this.folderSnapshotManager = new FolderSnapshotManager(this)
-      this.configManager = new ConfigManager(this)
 
       // 5. 并行初始化哈希和快照 (耗时任务)
       const initPromises: Promise<void>[] = [
         this.fileHashManager.initialize(),
         this.folderSnapshotManager.initialize()
       ]
-      if (this.settings.configSyncEnabled) {
-        initPromises.push(this.configHashManager.initialize())
+      if (this.settings.pdfSyncEnabled) {
+        initPromises.push(this.pdfHashManager.initialize())
       }
       await Promise.all(initPromises)
 
@@ -579,6 +583,7 @@ export default class FastSync extends Plugin {
       }
 
       const restoredConfigModifies = this.localStorageManager.loadPending('pendingConfigModifies')
+      for (const path of restoredConfigModifies.keys()) if (path !== '_localStorage/pdfjs.history') restoredConfigModifies.delete(path)
       // 配置文件不过滤路径：getAllLoadedFiles 不含 .obsidian/ 路径，且 configModify 发送前会重新读文件，文件不存在时自动跳过
       // Config paths not filtered: getAllLoadedFiles excludes .obsidian/ paths; configModify re-reads files before sending and skips missing ones
       if (restoredConfigModifies.size > 0) {
@@ -644,10 +649,9 @@ export default class FastSync extends Plugin {
     this.shareIndicatorManager?.unload()
     this.menuManager?.unload()
     // 清理配置重载模块级计时器，避免插件卸载后仍触发回调
-    cleanupConfigReloadTimer()
     // 卸载前强制落盘防抖累积的哈希/快照写入，避免丢失
     this.fileHashManager?.flush()
-    this.configHashManager?.flush()
+    this.pdfHashManager?.flush()
     this.folderSnapshotManager?.flush()
     // 取消注册文件事件
     void this.reloadServices(false)
@@ -656,9 +660,9 @@ export default class FastSync extends Plugin {
 
   async loadSettings() {
     const data = await this.loadData() as LegacySettings | null
-    this.settings = Object.assign({}, DEFAULT_SETTINGS, data)
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, migrateSystemSettings(data ?? {}))
 
-    let hasMigration = false
+    let hasMigration = data !== null && ("configSyncEnabled" in data || "configExclude" in data || "configExcludeWhitelist" in data)
 
     // 注意加载顺序：先 vault，再 api/token。getMetadata 的历史键迁移会用到 this.settings.vault
     // （远端库名）来回溯旧键，因此必须先把 vault 装载好，否则 token 的迁移兜底拿不到远端库名。
@@ -722,18 +726,6 @@ export default class FastSync extends Plugin {
       }
     }
 
-    // 迁移旧版配置排除 (configExclude)
-    if (data && data.configExclude) {
-      const oldConfigRules = parseRules(data.configExclude)
-      oldConfigRules.forEach(oldRule => {
-        if (!folderRules.some(r => r.pattern === oldRule.pattern)) {
-          folderRules.push(oldRule)
-        }
-      })
-      delete (this.settings as PluginSettings & { configExclude?: unknown }).configExclude
-      hasMigration = true
-    }
-
     // 仅在首次安装（无旧数据）时自动添加插件自身目录及核心配置排除
     // Automatically add this plugin's own directory and core config exclusions only during clean install (no legacy data)
     if (!data) {
@@ -767,17 +759,7 @@ export default class FastSync extends Plugin {
     const whitelistRules = parseRules(this.settings.syncExcludeWhitelist)
     const initialWhitelistStr = this.settings.syncExcludeWhitelist;
 
-    // 迁移旧版白名单 (configExcludeWhitelist)
-    if (data && data.configExcludeWhitelist) {
-      const oldWhitelistRules = parseRules(data.configExcludeWhitelist)
-      oldWhitelistRules.forEach(oldRule => {
-        if (!whitelistRules.some(r => r.pattern === oldRule.pattern)) {
-          whitelistRules.push(oldRule)
-        }
-      })
-      delete (this.settings as PluginSettings & { configExcludeWhitelist?: unknown }).configExcludeWhitelist
-      hasMigration = true
-    }
+
 
     const finalWhitelistStr = stringifyRules(whitelistRules);
     const needsWhitelistFormatMigration = initialWhitelistStr && !initialWhitelistStr.startsWith("[");
@@ -825,7 +807,7 @@ export default class FastSync extends Plugin {
       this.settings.api = this.settings.api.replace(/\/+$/, "") // 去除尾部斜杠
     }
     this.fileHashManager?.cleanupExcludedHashes()
-    this.configHashManager?.cleanupExcludedHashes()
+    this.pdfHashManager?.cleanupExcludedHashes()
     // 文件夹暂未实现 cleanupExcludedHashes，但 FolderHashManager 初始化时会自动过滤
 
     // 拆分规则：将匹配插件自身目录的规则存入 LocalStorage，其余存入 data.json
@@ -909,7 +891,7 @@ export default class FastSync extends Plugin {
           this.syncTimer = window.setTimeout(() => {
             if (setItem == "syncEnabled" && this.settings.syncEnabled) {
               void handleSync(this, false, "note")
-            } else if (setItem == "configSyncEnabled" && this.settings.configSyncEnabled) {
+            } else if (setItem == "pdfSyncEnabled" && this.settings.pdfSyncEnabled) {
               void handleSync(this, false, "config")
             }
             this.syncTimer = null

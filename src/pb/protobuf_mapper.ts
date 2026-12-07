@@ -15,6 +15,10 @@ function enSendDataPayload(action: WSAction.WSSendAction, payload: unknown): Uin
     if (payload === null || payload === undefined) {
         return new Uint8Array(0);
     }
+    if (action.startsWith("Sys")) {
+        const properties = mapSystemKeys(payload, true) as Record<string, unknown>;
+        return proto.v1.SysRequest.encode(proto.v1.SysRequest.fromObject(properties)).finish();
+    }
     const properties = payload as Record<string, unknown>;
     switch (action) {
         case WSAction.ClientReceiveInfo: {
@@ -141,6 +145,9 @@ function enSendDataPayload(action: WSAction.WSSendAction, payload: unknown): Uin
 function deReceiveProtobufToDTO(action: WSAction.WSReceiveAction, data: Uint8Array): unknown {
     if (!data || data.length === 0) {
         return null;
+    }
+    if (action.startsWith("Sys")) {
+        return mapSystemKeys(proto.v1.SysResponse.toObject(proto.v1.SysResponse.decode(data), { longs: Number, defaults: false, arrays: true }), false);
     }
     const tryJsonDecode = (): unknown => {
         try {
@@ -602,4 +609,13 @@ export function deReceivePacket(data: Uint8Array): DeserializedWSResponse {
         context: wsResp.context || "",
         pageIndex: wsResp.pageIndex || 0
     };
+}
+
+function mapSystemKeys(value: unknown, toCamel: boolean): unknown {
+    if (Array.isArray(value)) return value.map(item => mapSystemKeys(item, toCamel));
+    if (!value || typeof value !== "object") return value;
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [
+        toCamel ? key.replace(/_([a-z])/g, (_, letter: string) => letter.toUpperCase()) : key.replace(/[A-Z]/g, letter => `_${letter.toLowerCase()}`),
+        mapSystemKeys(item, toCamel),
+    ]));
 }

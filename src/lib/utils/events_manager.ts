@@ -1,10 +1,10 @@
-import { TAbstractFile, Platform, TFile, TFolder, Menu, MenuItem, normalizePath } from "obsidian";
+import { TAbstractFile, Platform, TFile, TFolder, Menu, MenuItem } from "obsidian";
 
 import { noteModify, noteDelete, noteRename, noteDeleteByPath } from "../sync/operator_note";
 import { fileModify, fileDelete, fileRename, fileDeleteByPath } from "../sync/operator_file";
 import { folderModify, folderDelete, folderRename } from "../sync/operator_folder";
 import { NoteHistoryModal } from "../../views/note-history/history-modal";
-import { dump, isPathInConfigSyncDirs } from "./helpers";
+import { dump } from "./helpers";
 import { ShareModal } from "../../views/share-modal";
 import type FastSync from "../../main";
 import { $ } from "../../i18n/lang";
@@ -37,7 +37,6 @@ export class EventManager {
     this.plugin.registerEvent(app.vault.on("delete", this.watchDelete))
     this.plugin.registerEvent(app.vault.on("rename", this.watchRename))
     //@ts-ignore Internal RAW API
-    this.plugin.registerEvent(app.vault.on("raw", this.watchRaw))
 
     // --- Workspace Events ---
     this.plugin.registerEvent(app.workspace.on("file-menu", this.watchFileMenu))
@@ -275,27 +274,6 @@ export class EventManager {
     }
   }
 
-  private watchRaw = (path: string, ctx?: unknown) => {
-    if (!path) return
-
-    // 检查 WebSocket 认证状态
-    if (!this.plugin.websocket || !this.plugin.websocket.isAuth) {
-      return
-    }
-    if (this.plugin.settings.manualSyncEnabled || this.plugin.settings.readonlySyncEnabled) return
-    // 路径安全性校验
-    if (!isPathInConfigSyncDirs(path, this.plugin)) return
-
-    this.runWithDelay(
-      path,
-      () => {
-        if (this.plugin.configManager) {
-          void this.plugin.configManager.handleRawEvent(normalizePath(path), true)
-        }
-      },
-      300,
-    )
-  }
 
   /**
    * 清除指定 key 的定时器
