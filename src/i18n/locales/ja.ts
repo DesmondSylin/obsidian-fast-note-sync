@@ -4,6 +4,7 @@
 export default {
   "system_sync.title": "システムファイルの手動同期",
   "system_sync.open": "開く",
+  "system_sync.profile_name_exists": "同じ名前のプロファイルが既に存在します。別の名前を使用してください。",
   "system_sync.profile": "プロファイル",
   "system_sync.select_profile": "プロファイルを選択",
   "system_sync.create_profile": "プロファイルを作成",
@@ -34,7 +35,7 @@ export default {
   "system_sync.delete_local": "ローカルを削除",
   "system_sync.restore": "ローカルに復元",
   "system_sync.delete": "削除",
-  "system_sync.backup": "ダウンロード前のバックアップ",
+  "system_sync.backup": "バックアップ",
   "system_sync.equal": "一致",
   "system_sync.different": "差分あり",
   "system_sync.local-only": "ローカルのみ",

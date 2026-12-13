@@ -4,6 +4,7 @@
 export default {
   "system_sync.title": "手动系统文件同步",
   "system_sync.open": "打开",
+  "system_sync.profile_name_exists": "已有同名设置组，请使用其他名称。",
   "system_sync.profile": "配置组",
   "system_sync.select_profile": "请选择配置组",
   "system_sync.create_profile": "创建配置组",
@@ -34,7 +35,7 @@ export default {
   "system_sync.delete_local": "删除本地",
   "system_sync.restore": "还原到本地",
   "system_sync.delete": "删除",
-  "system_sync.backup": "下载前备份",
+  "system_sync.backup": "备份",
   "system_sync.equal": "已一致",
   "system_sync.different": "有差异",
   "system_sync.local-only": "仅本地",

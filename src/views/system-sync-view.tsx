@@ -17,7 +17,7 @@ const t = (key: string): string => $(`system_sync.${key}` as Parameters<typeof $
 interface Profile { id: number; name: string }
 interface HistoryVersion extends SystemVersion { created_at: string; client_name: string; replaced_version_id?: number; file_count: number; replacedPruned?: boolean }
 interface InternalApp extends AppWithInternal {
-    customCss?: { theme: string; readSnippets(): Promise<void>; setTheme(name: string): void; onConfigChange(): void };
+    customCss?: { theme: string; readSnippets(): Promise<void>; setTheme(name: string): Promise<void> | void };
     commands?: { executeCommandById(id: string): void };
 }
 function ask(app: App, title: string, detail: string[], choices: string[], input?: string): Promise<{ index: number; value: string }> {
@@ -53,8 +53,9 @@ export class SystemSyncView extends ItemView {
     async onOpen(): Promise<void> { this.root = createRoot(this.contentEl); this.root.render(<SystemSyncPanel plugin={this.plugin} />); }
     async onClose(): Promise<void> { this.root?.unmount(); }
 }
-function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
+export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
     const client = plugin.websocket.systemSync;
+    const supported = React.useSyncExternalStore(client.subscribe, client.getSupported);
     const app = plugin.app as InternalApp;
     const [profiles, setProfiles] = React.useState<Profile[]>([]);
     const storageKey = `fns-system-profile:${plugin.settings.api}:${plugin.settings.vault}`;
@@ -66,7 +67,9 @@ function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
     const [busy, setBusy] = React.useState(false);
     const [error, setError] = React.useState("");
     const [expanded, setExpanded] = React.useState(new Set<string>());
-    const [history, setHistory] = React.useState<{ row: ComparisonRow; versions: HistoryVersion[]; more: boolean } | null>(null);
+    const [history, setHistory] = React.useState<{ profileId: number; row: ComparisonRow; versions: HistoryVersion[]; more: boolean } | null>(null);
+    const scope = React.useRef({ profile, supported, storageKey });
+    if (scope.current.profile !== profile || scope.current.supported !== supported || scope.current.storageKey !== storageKey) scope.current = { profile, supported, storageKey };
     const cache = React.useMemo(() => new SystemHashCache(), []);
     const scanner = React.useMemo(() => new SystemScanner(app.vault.adapter, cache), [app, cache]);
     const host = React.useMemo<OperationHost>(() => ({
@@ -88,7 +91,7 @@ function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
             const applier = new SystemApplier({
                 currentTheme: () => app.customCss?.theme ?? "", enabledPlugins: () => app.plugins?.enabledPlugins ?? new Set(),
                 readSnippets: async () => { if (!app.customCss) throw new Error("Unavailable"); await app.customCss.readSnippets(); },
-                setTheme: name => { if (!app.customCss) throw new Error("Unavailable"); app.customCss.setTheme(name); app.customCss.onConfigChange(); },
+                setTheme: async name => { if (!app.customCss) throw new Error("Unavailable"); await app.customCss.setTheme(name); },
                 disablePlugin: async id => { if (!app.plugins) throw new Error("Unavailable"); await app.plugins.disablePlugin(id); },
                 enablePlugin: async id => { if (!app.plugins) throw new Error("Unavailable"); await app.plugins.loadManifests(); await app.plugins.enablePlugin(id); },
                 reloadApp: () => { if (!app.commands) throw new Error(t("reload_needed")); app.commands.executeCommandById("app:reload"); },
@@ -102,10 +105,12 @@ function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
     }), [app, plugin]);
     const operations = React.useMemo(() => new SystemOperations(client, app.vault.adapter, host), [client, app, host]);
     const refresh = React.useCallback(async (selected = profile, recalculate = false) => {
+        const currentScope = scope.current;
         if (recalculate) cache.clear();
         const response = await client.request("SysProfileList");
+        if (scope.current !== currentScope) return;
         const items = (response.profiles ?? []) as unknown as Profile[]; setProfiles(items);
-        if (!items.some(item => item.id === selected)) { setProfile(0); app.saveLocalStorage(storageKey, null); setRows([]); if (selected) setError(t("select_profile")); return; }
+        if (!items.some(item => item.id === selected)) { setProfile(0); app.saveLocalStorage(storageKey, null); setRows([]); setHistory(null); if (selected) setError(t("select_profile")); return; }
         const remote = await client.request("SysUnitList", { profile_id: selected, include_deleted: true });
         const compared = compareUnits(await scanner.scan(app.vault.configDir, getConfigSyncCustomDirs(plugin)), (remote.units ?? []) as unknown as RemoteUnit[], app.vault.configDir, client.unitMaxSize, true);
         // Inspect remote manifests without writing; data and program children share the restriction.
@@ -123,17 +128,28 @@ function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
             if (bytes && (JSON.parse(new TextDecoder().decode(bytes)) as { isDesktopOnly?: boolean }).isDesktopOnly) desktopKeys.push(row.unit_key);
         }
         markDesktopOnly(compared, desktopKeys, Platform.isMobile);
+        if (scope.current !== currentScope) return;
         setRows(compared);
         setHistory(old => old ? { ...old, row: compared.find(row => row.unit_key === old.row.unit_key) ?? { ...old.row, local: undefined } } : null);
     }, [profile, cache, client, app, plugin, scanner, storageKey]);
     const run = async (work: () => Promise<void>): Promise<void> => { setBusy(true); setError(""); try { await work(); } catch (cause) { setError(String(cause)); new Notice(String(cause)); } finally { setBusy(false); } };
-    React.useEffect(() => { void run(() => refresh()); }, [profile]);
+    React.useEffect(() => {
+        setHistory(null);
+        if (supported) void run(() => refresh());
+        else { setRows([]); setProfiles([]); setError(""); }
+    }, [profile, supported, storageKey]);
     const chooseProfile = (id: number): void => { setProfile(id); app.saveLocalStorage(storageKey, id); setHistory(null); };
     const manageProfile = async (action: "create" | "rename" | "delete"): Promise<void> => {
         const current = profiles.find(p => p.id === profile);
         const answer = await ask(app, t(action + "_profile"), action === "delete" ? [current?.name ?? "", t("delete_profile_warning")] : [], [t("confirm"), t("cancel")], action === "delete" ? undefined : action === "rename" ? current?.name ?? "" : "");
         if (answer.index !== 0 || (action !== "delete" && !answer.value)) return;
-        const response = await client.request(action === "create" ? "SysProfileCreate" : action === "rename" ? "SysProfileRename" : "SysProfileDelete", { profile_id: profile, name: answer.value });
+        let response: Record<string, unknown>;
+        try {
+            response = await client.request(action === "create" ? "SysProfileCreate" : action === "rename" ? "SysProfileRename" : "SysProfileDelete", { profile_id: profile, name: answer.value });
+        } catch (cause) {
+            if (cause instanceof Error && cause.message === "system_profile_name_exists") throw new Error(t("profile_name_exists"));
+            throw cause;
+        }
         if (action === "create") { const created = response.profile as Profile; chooseProfile(created.id); await refresh(created.id); }
         else await refresh();
     };
@@ -142,13 +158,15 @@ function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
         await operations.execute(profile, selected, direction, { batch, versionId, allRows: rows }); await refresh(profile, true);
     };
     const loadHistory = async (row: ComparisonRow, append = false): Promise<void> => {
+        const currentScope = scope.current;
         const response = await client.request("SysHistoryList", { profile_id: profile, unit_key: row.unit_key, before_id: append ? history?.versions.at(-1)?.id : 0, limit: 50 });
         const versions = (response.versions ?? []) as unknown as HistoryVersion[];
         for (const version of versions) if (version.event === "delete" && version.replaced_version_id) {
             try { await client.request("SysUnitManifest", { version_id: version.replaced_version_id }); version.replacedPruned = false; }
             catch (cause) { if (cause instanceof Error && cause.message.includes("record not found")) version.replacedPruned = true; else throw cause; }
         }
-        setHistory({ row, versions: [...(append ? history?.versions ?? [] : []), ...versions], more: versions.length === 50 });
+        if (scope.current !== currentScope) return;
+        setHistory({ profileId: profile, row, versions: [...(append ? history?.versions ?? [] : []), ...versions], more: versions.length === 50 });
     };
     const renderRow = (group: ComparisonRow[], parent = false): React.ReactElement => {
         const row = group[0], key = parent ? row.unit_key.split("#")[0] : row.unit_key;
@@ -173,7 +191,7 @@ function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
         const children = visible.filter(r => r.unit_key.split("#")[0] === key); rendered.push(renderRow(children, true));
         if (expanded.has(key)) for (const child of children) rendered.push(renderRow([child]));
     }
-    if (!client.supported) return <p>{t("unsupported")}</p>;
+    if (!supported) return <p>{t("unsupported")}</p>;
     return <section className="fns-system-sync" aria-busy={busy}>
         <h2>{t("title")}</h2>
         <div className="fns-system-actions"><select aria-label={t("profile")} disabled={busy} value={profile} onChange={event => chooseProfile(Number(event.target.value))}><option value={0}>{t("select_profile")}</option>{profiles.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</select>{(["create", "rename", "delete"] as const).map(action => <button key={action} disabled={busy || host.readOnly() || (action !== "create" && !profile)} onClick={() => void run(() => manageProfile(action))}>{t(action + "_profile")}</button>)}</div>
@@ -182,6 +200,6 @@ function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactElement {
         {profile > 0 && <><div className="fns-system-actions">{(["plugins", "themes", "snippets", "system", "core", "other"] as SystemCategory[]).map(item => <button aria-pressed={category === item} key={item} onClick={() => setCategory(item)}>{t(item)}</button>)}</div>
             <div className="fns-system-actions"><input aria-label={t("search")} placeholder={t("search")} value={search} onChange={event => setSearch(event.target.value)} /><label><input type="checkbox" checked={deleted} onChange={event => setDeleted(event.target.checked)} />{t("show_deleted")}</label><button disabled={busy} onClick={() => void run(() => refresh(profile, true))}>{t("recalculate")}</button><button disabled={busy || host.readOnly()} onClick={() => void run(() => perform(visible, "upload", true))}>{t("upload_all")}</button><button disabled={busy} onClick={() => void run(() => perform(visible, "download", true))}>{t("download_all")}</button></div>
             <div role="table" aria-label={t("title")}><div className="fns-system-row fns-system-heading" role="row">{["name", "local_time", "actions", "remote_time", "history"].map(key => <strong role="columnheader" key={key}>{t(key)}</strong>)}</div>{rendered.length ? rendered : <p>{t("empty_units")}</p>}</div></>}
-        {history && <section className="fns-system-history" aria-label={t("history")}><h3>{history.row.unit_key} — {t("history")}</h3><button onClick={() => setHistory(null)}>{t("close")}</button>{history.versions.map(version => <div key={version.id}><p>{new Date(version.created_at).toLocaleString()} · {version.client_name} · {t(version.event)} · #{version.id}</p>{version.event === "delete" && <p>{t("replaced_version")}: {version.replaced_version_id ?? "—"} {version.replacedPruned ? t("pruned") : version.replaced_version_id && <button disabled={busy || !!history.row.writeBlocked || history.row.desktopOnly} onClick={() => void run(() => perform([history.row], "download", false, version.replaced_version_id))}>{t("restore")}</button>}</p>}<button disabled={busy || !!history.row.writeBlocked || history.row.desktopOnly} onClick={() => void run(() => perform([history.row], "download", false, version.id))}>{t("restore")}</button></div>)}{history.more && <button disabled={busy} onClick={() => void run(() => loadHistory(history.row, true))}>{t("more")}</button>}</section>}
+        {profile > 0 && history?.profileId === profile && <section className="fns-system-history" aria-label={t("history")}><h3>{history.row.unit_key} — {t("history")}</h3><button onClick={() => setHistory(null)}>{t("close")}</button>{history.versions.map(version => <div key={version.id}><p>{new Date(version.created_at).toLocaleString()} · {version.client_name} · {t(version.event)} · #{version.id}</p>{version.event === "delete" && <p>{t("replaced_version")}: {version.replaced_version_id ?? "—"} {version.replacedPruned ? t("pruned") : version.replaced_version_id && <button disabled={busy || !!history.row.writeBlocked || history.row.desktopOnly} onClick={() => void run(() => perform([history.row], "download", false, version.replaced_version_id))}>{t("restore")}</button>}</p>}<button disabled={busy || !!history.row.writeBlocked || history.row.desktopOnly} onClick={() => void run(() => perform([history.row], "download", false, version.id))}>{t("restore")}</button></div>)}{history.more && <button disabled={busy} onClick={() => void run(() => loadHistory(history.row, true))}>{t("more")}</button>}</section>}
     </section>;
 }

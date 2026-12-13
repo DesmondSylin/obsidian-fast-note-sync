@@ -4,6 +4,7 @@
 export default {
   "system_sync.title": "Manual system file sync",
   "system_sync.open": "Open",
+  "system_sync.profile_name_exists": "A profile with this name already exists. Choose a different name.",
   "system_sync.profile": "Profile",
   "system_sync.select_profile": "Select a profile",
   "system_sync.create_profile": "Create profile",
@@ -34,7 +35,7 @@ export default {
   "system_sync.delete_local": "Delete local",
   "system_sync.restore": "Restore locally",
   "system_sync.delete": "Deletion",
-  "system_sync.backup": "Before-download backup",
+  "system_sync.backup": "Backup",
   "system_sync.equal": "Identical",
   "system_sync.different": "Different",
   "system_sync.local-only": "Local only",

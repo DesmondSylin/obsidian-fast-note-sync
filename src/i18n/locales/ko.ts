@@ -4,6 +4,7 @@
 export default {
   "system_sync.title": "시스템 파일 수동 동기화",
   "system_sync.open": "열기",
+  "system_sync.profile_name_exists": "같은 이름의 프로필이 이미 있습니다. 다른 이름을 사용하세요.",
   "system_sync.profile": "프로필",
   "system_sync.select_profile": "프로필 선택",
   "system_sync.create_profile": "프로필 만들기",
@@ -34,7 +35,7 @@ export default {
   "system_sync.delete_local": "로컬 삭제",
   "system_sync.restore": "로컬로 복원",
   "system_sync.delete": "삭제",
-  "system_sync.backup": "다운로드 전 백업",
+  "system_sync.backup": "백업",
   "system_sync.equal": "동일",
   "system_sync.different": "차이 있음",
   "system_sync.local-only": "로컬에만 있음",

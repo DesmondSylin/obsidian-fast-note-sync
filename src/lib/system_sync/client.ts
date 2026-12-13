@@ -8,16 +8,24 @@ export class SystemSyncClient {
     unitMaxSize = 50 * 1024 * 1024;
     private readonly pending = new Map<string, Pending>();
     private readonly downloads = new Map<string, Download>();
+    private readonly listeners = new Set<() => void>();
+    readonly subscribe = (listener: () => void): (() => void) => {
+        this.listeners.add(listener);
+        return () => { this.listeners.delete(listener); };
+    };
+    readonly getSupported = (): boolean => this.supported;
     constructor(private readonly transport: SystemTransport, private readonly vault: () => string) {}
     negotiate(value: Record<string, unknown>): void {
         this.supported = value.systemFileSync === true;
         this.unitMaxSize = typeof value.systemFileUnitMaxSize === "number" && value.systemFileUnitMaxSize > 0 ? value.systemFileUnitMaxSize : 50 * 1024 * 1024;
+        for (const listener of this.listeners) listener();
     }
     disconnect(): void {
         this.supported = false;
         for (const p of this.pending.values()) { window.clearTimeout(p.timer); p.reject(new Error("Disconnected")); }
         for (const d of this.downloads.values()) { window.clearTimeout(d.timer); d.reject(new Error("Disconnected")); }
         this.pending.clear(); this.downloads.clear();
+        for (const listener of this.listeners) listener();
     }
     private wait(key: string, send: () => void): Promise<Record<string, unknown>> {
         return new Promise((resolve, reject) => {
