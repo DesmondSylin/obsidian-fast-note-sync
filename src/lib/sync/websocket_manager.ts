@@ -4,7 +4,7 @@ import { moment, Platform, normalizePath } from "obsidian";
 import { handleFileChunkDownload, BINARY_PREFIX_FILE_SYNC, clearUploadQueue, receiveFileUploadSessionNotFound } from "./operator_file";
 import { dump, addRandomParam, showSyncNotice, safeStringify, getPluginDir, hashContent } from "../utils/helpers";
 import { enSendDTOToProtobuf, deReceivePacket } from "../../pb/protobuf_mapper";
-import { receiveOperators, startupSync, startupFullSync, settleAllBatchSendSessionsOnClose } from "./operator";
+import { finishNotePush, ownsNoteRound, receiveOperators, startupSync, startupFullSync, settleAllBatchSendSessionsOnClose } from "./operator";
 import { SyncLogManager } from "./sync_log_manager";
 import * as WSAction from "./websocket_action";
 import { WebSocketClient } from "./websocket_client";
@@ -171,6 +171,7 @@ export class WebSocketManager {
       },
       onClose: (client, code, reason) => {
         this.systemSync.disconnect();
+        this.invalidateNoteSync();
         if (this.plugin.isSyncing) {
           this.plugin.isSyncing = false;
           this.plugin.isSyncRequesting = false;
@@ -247,7 +248,17 @@ export class WebSocketManager {
   public register() {
     return this.client.register();
   }
+  private invalidateNoteSync() {
+    const state = this.plugin.syncState;
+    if (state.noteRound) state.activeSyncContext = null;
+    state.noteRound = undefined;
+    state.pendingNotePushPageIndex.clear();
+    this.plugin.progressTracker.stopNoteRetries();
+    this.plugin.syncPageStateMap.delete("note");
+  }
+
   public unRegister(setUnregistered = false) {
+    this.invalidateNoteSync();
     this.client.unRegister(setUnregistered);
   }
   public isConnected(): boolean {
@@ -389,6 +400,16 @@ export class WebSocketManager {
       return;
     }
 
+    // Errors must pass the same ownership checks before conflict handling or slot release.
+    const noteMessage = msgAction.startsWith("Note") || data.code === ERROR_SYNC_CONFLICT;
+    if (noteMessage) {
+      const state = this.plugin.syncState;
+      if (this.plugin.websocket !== this || (data.vault && data.vault !== this.plugin.settings.vault)
+          || (data.context || "") !== (state.activeSyncContext || "")
+          || !ownsNoteRound(this.plugin, state.noteRound)) return;
+      if (state.noteCursorBlocked && !state.noteRound && data.context) return;
+    }
+
     if (data.code <= 0 || data.code >= 300) {
       // 处理冲突相关错误码
       if (data.code === ERROR_SYNC_CONFLICT) {
@@ -400,9 +421,7 @@ export class WebSocketManager {
         }
         if (typeof path === "string") {
           this.plugin.concurrencyLimiter.releaseSlot(path);
-          const pageIndex = this.plugin.syncState.pendingNotePushPageIndex.get(path);
-          this.plugin.syncState.pendingNotePushPageIndex.delete(path);
-          this.plugin.recordSyncCompleted('note', pageIndex);
+          finishNotePush(this.plugin, path, true);
         }
       } else if (data.code === 463 && typeof data.data?.sessionID === "string") {
         receiveFileUploadSessionNotFound(data.data.sessionID, this.plugin);
@@ -418,7 +437,8 @@ export class WebSocketManager {
         } else if (data.data && typeof data.data.path === "string") {
           const path = data.data.path;
           this.plugin.concurrencyLimiter.releaseSlot(path);
-          this.plugin.fileSyncTasks.completed++;
+          if (noteMessage) finishNotePush(this.plugin, path, true);
+          else this.plugin.fileSyncTasks.completed++;
         }
       }
     } else {

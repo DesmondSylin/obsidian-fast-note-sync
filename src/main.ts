@@ -22,7 +22,7 @@ import { EventManager } from "./lib/utils/events_manager";
 import { WebSocketManager } from "./lib/sync/websocket_manager";
 import { MenuManager } from "./lib/ui/menu_manager";
 import { LockManager } from "./lib/sync/lock_manager";
-import { handleSync, cancelSync } from "./lib/sync/operator";
+import { handleSync, cancelSync, ownsNoteRound } from "./lib/sync/operator";
 import { migrateSystemSettings } from "./lib/system_sync/settings_migration";
 import { HttpApiService } from "./lib/api/http_api_service";
 import { SyncState } from "./lib/sync/sync_state";
@@ -87,6 +87,10 @@ export default class FastSync extends Plugin {
 
   setupProgressTracker() {
     this.progressTracker.onPageComplete = (type, pageIndex) => {
+      if (type === "note") {
+        const round = this.syncState.noteRound;
+        if (!round || !ownsNoteRound(this, round)) return;
+      }
       this.sendSyncPageAck(type, pageIndex);
     };
     this.progressTracker.onChange = (pct, detail, phase) => {

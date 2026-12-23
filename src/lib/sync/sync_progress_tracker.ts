@@ -409,6 +409,43 @@ export class SyncProgressTracker {
     this.notify();
   }
 
+  noteDetailPage(index: number | undefined, legacy: boolean): number | undefined {
+    const prog = this.progressMap.get("note");
+    if (!prog) return;
+    const page = index ?? (legacy ? prog.downloadPageIndex : -1);
+    const bucket = prog.pages.get(page);
+    if (bucket && bucket.completedCount < bucket.totalCount) return page;
+  }
+
+  noteBatchComplete(expected: number): boolean {
+    const prog = this.progressMap.get("note");
+    return !!prog?.uploadComplete && prog.receivedTaskTotal === expected && this.isTypeFullyDone("note");
+  }
+
+  expireIncompleteNotePages(expected: number): boolean {
+    const prog = this.progressMap.get("note");
+    if (!prog) return false;
+    // The server evicts its cache as soon as it sends the last page. In-flight
+    // ACKs can then elicit zero End replies even while local writes are pending.
+    if (prog.receivedTaskTotal === expected && prog.pages.get(prog.pages.size - 1)?.isLast) {
+      let contiguous = true;
+      for (let i = 0; i < prog.pages.size; i++) {
+        if (!prog.pages.has(i)) { contiguous = false; break; }
+      }
+      if (contiguous) return false;
+    }
+    this.stopNoteRetries();
+    this.progressMap.delete("note");
+    return true;
+  }
+
+  stopNoteRetries(): void {
+    const timer = this.stagnationTimers.get("note");
+    if (timer !== undefined) window.clearTimeout(timer);
+    this.stagnationTimers.delete("note");
+    this.lastAckedPage.delete("note");
+  }
+
   /**
    * Force completion (100%) when the entire sync cycle completes.
    * 当同步完成时，强制将进度推到 100%。
@@ -438,6 +475,12 @@ export class SyncProgressTracker {
     const prog = this.progressMap.get(type);
     if (!prog) return true;
     // 使用实际收到的精准下载任务数加上传任务基数判定完成，防止提早判断导致清空 context
+    if (type === "note" && prog.pages.size > 0) {
+      // The watermark only crosses complete, consecutive non-final pages.
+      const last = prog.pages.get(prog.ackWatermark);
+      return prog.uploadComplete && !!last?.isLast && prog.pages.size === prog.ackWatermark + 1
+        && last.completedCount === last.totalCount;
+    }
     const downloadCompleted = prog.pageTaskCompleted - prog.uploadTasksBase;
     return prog.uploadComplete && prog.allPagesReceived && downloadCompleted >= prog.receivedTaskTotal;
   }

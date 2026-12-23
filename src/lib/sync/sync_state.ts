@@ -82,6 +82,18 @@ export class SyncState {
   currentSyncType: "full" | "incremental" = "incremental";
   /** 当前活跃的同步上下文 UUID / Current active sync context UUID */
   activeSyncContext: string | null = null;
+
+  // Only a complete note round can lift this barrier after an interruption.
+  noteCursorBlocked = false;
+  noteRound?: {
+    vault: string;
+    socket: WebSocket;
+    context: string;
+    lastTime?: number;
+    expected?: number;
+    failed: boolean;
+    claimed: Set<string>;
+  };
   /** 用户通过 ribbon 手动触发的待执行同步类型（断开时暂存，重连成功后执行）
    *  Pending sync type triggered manually via ribbon (stored when disconnected, executed after reconnect) */
   pendingSyncType: 'incremental' | 'full' | null = null;
@@ -226,6 +238,8 @@ export class SyncState {
    * Reset all per-session task statistics and sync-end flags
    */
   resetSession() {
+    this.noteRound = undefined;
+    this.pendingNotePushPageIndex.clear();
     if (this.progressCheckIntervalId !== null) {
       window.clearInterval(this.progressCheckIntervalId);
       this.progressCheckIntervalId = null;

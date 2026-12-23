@@ -153,6 +153,9 @@ export class LocalStorageManager {
      * so stale conflict paths don't ghost-resurrect after a fresh sync.
      */
     clearSyncTime(): void {
+        this.plugin.syncState.noteRound = undefined;
+        this.plugin.syncState.pendingNotePushPageIndex.clear();
+        this.plugin.progressTracker.stopNoteRetries();
         this.setMetadata('lastNoteSyncTime', 0);
         this.setMetadata('lastFileSyncTime', 0);
         this.setMetadata('lastConfigSyncTime', 0);

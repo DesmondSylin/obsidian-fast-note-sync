@@ -3,7 +3,8 @@ import { TFolder, TFile, normalizePath } from "obsidian";
 import { receiveFileUpload, receiveFileSyncUpdate, receiveFileSyncDelete, receiveFileSyncMtime, receiveFileSyncChunkDownload, receiveFileSyncEnd, checkAndUploadAttachments, receiveFileSyncRename, receiveFileRenameAck, receiveFileUploadAck, receiveFileDeleteAck, isPluginUnloading } from "./operator_file";
 import { hashContent, hashContentAsync, dump, isPathExcluded, isFolderSyncPathExcluded, configIsPathExcluded, generateUUID, showSyncNotice, isLargeBinarySyncRisk, hashFileAsync, yieldToMain, getPluginDir } from "../utils/helpers";
 import { receiveConfigSyncModify, receiveConfigUpload, receiveConfigSyncMtime, receiveConfigSyncDelete, receiveConfigSyncEnd, receiveConfigSyncClear, receiveConfigModifyAck, receiveConfigDeleteAck } from "./operator_config";
-import { receiveNoteSyncModify, receiveNoteUpload, receiveNoteSyncMtime, receiveNoteSyncDelete, receiveNoteSyncEnd, receiveNoteSyncRename, receiveNoteModifyAck, receiveNoteRenameAck, receiveNoteDeleteAck } from "./operator_note";
+export { finishNotePush, ownsNoteRound } from "./operator_note";
+import { ownsNoteRound, handleRepeatedNoteEnd, commitNoteBatch, receiveNoteSyncModify, receiveNoteUpload, receiveNoteSyncMtime, receiveNoteSyncDelete, receiveNoteSyncEnd, receiveNoteSyncRename, receiveNoteModifyAck, receiveNoteRenameAck, receiveNoteDeleteAck } from "./operator_note";
 import { SyncMode, SnapFile, SnapFolder, SyncEndData, PathHashFile, NoteSyncData, FileSyncData, ConfigSyncData, FolderSyncData } from "../utils/types";
 import { receiveFolderSyncModify, receiveFolderSyncDelete, receiveFolderSyncRename, receiveFolderSyncEnd } from "./operator_folder";
 import { FileCloudPreview } from "../storage/file_cloud_preview";
@@ -365,6 +366,10 @@ async function handleSyncPage(data: unknown, plugin: FastSync, type: "note" | "f
     context: string;
   };
 
+  if (type === "note") {
+    const round = plugin.syncState.noteRound;
+    if (!round?.expected || !ownsNoteRound(plugin, round) || pageMsg.context !== round.context) return;
+  }
   dump(`[PageSync] Received page info for ${type}, pageIndex: ${pageMsg.pageIndex}, totalCount: ${pageMsg.totalCount}, isLast: ${pageMsg.isLast}, context: ${pageMsg.context}`);
 
   // 通知进度追踪器
@@ -386,7 +391,7 @@ async function handleSyncPage(data: unknown, plugin: FastSync, type: "note" | "f
     // If it's the last page, no need to send confirmation ACK (cache cleared by server)
     if (pageMsg.isLast) {
       dump(`[PageSync] Page ${pageMsg.pageIndex} for ${type} is the last page and empty. Skipping ACK.`);
-    } else if (plugin.syncState.pipelineWindowDown > 0) {
+    } else if (type === "note" || plugin.syncState.pipelineWindowDown > 0) {
       // 新旧路径选路点：协商下行窗口 W_down>0 时可能有多页在途，空页也要遵守 ack 水位线顺序，
       // 不能无条件立即发（可能因为前面的页还没完成而应暂缓）——交给 pages Map 水位线机制判定
       // Route selection point: with a negotiated download window W_down>0, multiple pages may be
@@ -399,6 +404,7 @@ async function handleSyncPage(data: unknown, plugin: FastSync, type: "note" | "f
       // time, so firing immediately is exactly equivalent to the current behavior
       plugin.progressTracker.onPageComplete?.(type, pageMsg.pageIndex);
     }
+    if (type === "note") commitNoteBatch(plugin);
     return;
   }
 }
@@ -417,6 +423,14 @@ function receiveShareSyncRefresh(_data: unknown, plugin: FastSync): void {
  */
 async function receiveSyncEndWrapper(data: unknown, plugin: FastSync, type: "note" | "file" | "config" | "folder") {
   const syncData = data as SyncEndData;
+  const round = plugin.syncState.noteRound;
+  if (type === "note") {
+    if (!round || !ownsNoteRound(plugin, round) || syncData.context !== round.context) return;
+    if (round.expected !== undefined) {
+      handleRepeatedNoteEnd(plugin, syncData, round.expected);
+      return;
+    }
+  }
   dump(`Receive ${type} sync end (wrapper):`, syncData.context, syncData);
 
   // SyncEnd 隐式全 ack（设计稿 §3.2）：本类型上行批发送若仍有窗口会话存活（W>0 时可能仍有在途 timer），
@@ -446,6 +460,7 @@ async function receiveSyncEndWrapper(data: unknown, plugin: FastSync, type: "not
   let offlineGuardSkipped = false;
   if ((type === "note" || type === "file") && tasks.needUpload > 0 && isOfflineTombstoneGuardDue(plugin)) {
     const proceed = await confirmOfflineTombstoneUpload(plugin, tasks.needUpload);
+    if (type === "note" && !ownsNoteRound(plugin, round)) return;
     if (!proceed) {
       offlineGuardSkipped = true;
       plugin.syncState.offlineGuardSkippedThisRound = true;
@@ -520,7 +535,13 @@ async function receiveSyncEndWrapper(data: unknown, plugin: FastSync, type: "not
 
   // 3. 调用原始 End 处理函数 (更新时间戳等)
   if (type === "note") {
-    await receiveNoteSyncEnd(data, plugin);
+    if (offlineGuardSkipped) {
+      plugin.syncState.noteRound = undefined;
+      plugin.syncTypeCompleteCount++;
+    } else {
+      await receiveNoteSyncEnd(data, plugin);
+      if (plugin.syncState.activeSyncContext !== syncData.context) return;
+    }
     plugin.noteSyncEnd = true;
   } else if (type === "file") {
     await receiveFileSyncEnd(data, plugin);
@@ -1067,6 +1088,7 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
 
     // Yield to let the 100% progress message render before entering WebSocket send phase
     await sleep(0);
+    if (plugin.syncState.activeSyncContext !== context) return;
 
     // 设置发起请求状态位，防止 checkSyncCompletion 过早判定结束 (Set requesting flag to prevent premature completion detection)
     plugin.isSyncRequesting = true;
@@ -1493,6 +1515,11 @@ export const handleRequestSend = async function (plugin: FastSync, syncMode: Syn
       }
     ));
 
+    plugin.syncState.noteCursorBlocked = true;
+    plugin.syncState.noteRound = {
+      vault: plugin.settings.vault, socket: plugin.websocket.client.ws,
+      context: noteData.context ?? "", failed: false, claimed: new Set(),
+    };
     jobs.push(sendSyncInBatches(
       plugin,
       "NoteSync",
@@ -1512,6 +1539,7 @@ export const handleRequestSend = async function (plugin: FastSync, syncMode: Syn
         ...(missingChunk.length > 0 ? { missingNotes: missingChunk } : {}),
       }),
       () => {
+        if (plugin.syncState.activeSyncContext !== noteData.context) return;
         for (const note of noteData.notes) {
           plugin.pendingNoteModifies.set(note.path, note.contentHash);
         }

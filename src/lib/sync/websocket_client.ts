@@ -203,7 +203,9 @@ export class WebSocketClient {
         this.options.onOpen?.(this);
       };
 
+      const socket = this.ws;
       this.ws.onclose = (e: CloseEvent) => {
+        if (socket !== this.ws) return;
         this.isAuth = false;
         this.useProtobuf = false;
         this.isOpen = false;
@@ -231,11 +233,13 @@ export class WebSocketClient {
       };
 
       this.ws.onmessage = (event: MessageEvent) => {
+        if (socket !== this.ws) return;
         if (event.data instanceof ArrayBuffer || event.data instanceof Blob) {
           void (async () => {
             let buf: ArrayBuffer;
             if (event.data instanceof Blob) {
               buf = await event.data.arrayBuffer();
+              if (socket !== this.ws || !this.isOpen) return;
             } else {
               buf = event.data as ArrayBuffer;
             }
