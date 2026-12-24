@@ -154,6 +154,7 @@ export class LocalStorageManager {
      */
     clearSyncTime(): void {
         this.plugin.syncState.noteRound = undefined;
+        this.plugin.syncState.rejectedNotes.clear();
         this.plugin.syncState.pendingNotePushPageIndex.clear();
         this.plugin.progressTracker.stopNoteRetries();
         this.setMetadata('lastNoteSyncTime', 0);
@@ -421,11 +422,13 @@ export class LocalStorageManager {
     /**
      * 保存持久化挂起冲突的文件路径集合
      */
-    setConflictedPaths(paths: Set<string>): void {
+    setConflictedPaths(paths: Set<string>): boolean {
         try {
             this.write("fns-conflicted-paths", JSON.stringify(Array.from(paths)));
+            return true;
         } catch (e) {
             dump("[LocalStorageManager] Failed to save conflicted paths:", e);
+            return false;
         }
     }
 }

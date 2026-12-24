@@ -26,11 +26,11 @@ function enSendDataPayload(action: WSAction.WSSendAction, payload: unknown): Uin
             return proto.v1.ClientInfoMessage.encode(msg).finish();
         }
         case WSAction.NoteReceiveSync: {
-            const msg = proto.v1.NoteSyncRequest.create(properties);
+            const msg = proto.v1.NoteSyncRequest.fromObject(properties);
             return proto.v1.NoteSyncRequest.encode(msg).finish();
         }
         case WSAction.NoteReceiveModify: {
-            const msg = proto.v1.NoteModifyOrCreateRequest.create(properties);
+            const msg = proto.v1.NoteModifyOrCreateRequest.fromObject(properties);
             return proto.v1.NoteModifyOrCreateRequest.encode(msg).finish();
         }
         case WSAction.NoteReceiveCheck: {

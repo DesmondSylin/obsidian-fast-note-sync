@@ -1,3 +1,4 @@
+import { updateSyncTarget } from "./lib/settings/vault_name";
 import { Plugin, Platform, addIcon } from "obsidian";
 
 import { dump, dumpError, checkAndNotifyCaseConflict, setLogEnabled, isPathMatch, parseRules, stringifyRules, getPluginDir, showSyncNotice, loadApiToken, saveApiToken, loadApiUrl, saveApiUrl, loadVault, saveVault, loadAutoRedirect, saveAutoRedirect, loadWsPreProbe, saveWsPreProbe, obfuscateToken } from "./lib/utils/helpers";
@@ -453,16 +454,12 @@ export default class FastSync extends Plugin {
             },
             () => {
               void (async () => {
-                this.settings.api = data.pushApi;
-                this.settings.apiToken = data.pushApiToken;
-                if (data?.pushVault) {
-                  this.settings.vault = data.pushVault;
-                }
-                this.wsSettingChange = true;
-                this.localStorageManager.clearSyncTime();
+                const changedApi = updateSyncTarget(this, {
+                  api: data.pushApi, apiToken: data.pushApiToken, vault: data.pushVault || this.settings.vault,
+                });
                 await this.saveSettings();
                 showSyncNotice($("ui.status.config_imported"), 5000);
-                void this.reloadServices();
+                void this.reloadServices(true, changedApi ? "api" : "");
               })();
             },
             isHighRisk
@@ -545,6 +542,7 @@ export default class FastSync extends Plugin {
 
       // 4. 初始化功能管理器 (实例化)
       this.fileCloudPreview = new FileCloudPreview(this)
+      this.syncState.sentNotes.load(this)
       this.fileHashManager = new FileHashManager(this)
       this.pdfHashManager = new PdfHashManager(this)
       this.folderSnapshotManager = new FolderSnapshotManager(this)

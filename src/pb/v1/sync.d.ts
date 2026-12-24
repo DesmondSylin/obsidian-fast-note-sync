@@ -836,6 +836,15 @@ export namespace proto {
             /** NoteSyncCheckRequest ctime. */
             ctime: (number|Long);
 
+            /** NoteSyncCheckRequest baseHash. */
+            baseHash: string;
+
+            /** NoteSyncCheckRequest baseHashMissing. */
+            baseHashMissing: boolean;
+
+            /** NoteSyncCheckRequest sentHashes. */
+            sentHashes: string[];
+
             /**
              * Creates a new NoteSyncCheckRequest instance using the specified properties.
              * @param [properties] Properties to set
@@ -934,6 +943,15 @@ export namespace proto {
 
                 /** NoteSyncCheckRequest ctime */
                 ctime?: (number|Long|null);
+
+                /** NoteSyncCheckRequest baseHash */
+                baseHash?: (string|null);
+
+                /** NoteSyncCheckRequest baseHashMissing */
+                baseHashMissing?: (boolean|null);
+
+                /** NoteSyncCheckRequest sentHashes */
+                sentHashes?: (string[]|null);
 
                 /** Unknown fields preserved while decoding when enabled */
                 $unknowns?: Uint8Array[];
@@ -1107,6 +1125,9 @@ export namespace proto {
             /** NoteSyncRequest totalBatches. */
             totalBatches: number;
 
+            /** NoteSyncRequest sentHashesSupported. */
+            sentHashesSupported: boolean;
+
             /**
              * Creates a new NoteSyncRequest instance using the specified properties.
              * @param [properties] Properties to set
@@ -1215,6 +1236,9 @@ export namespace proto {
                 /** NoteSyncRequest totalBatches */
                 totalBatches?: (number|null);
 
+                /** NoteSyncRequest sentHashesSupported */
+                sentHashesSupported?: (boolean|null);
+
                 /** Unknown fields preserved while decoding when enabled */
                 $unknowns?: Uint8Array[];
             }
@@ -1276,6 +1300,12 @@ export namespace proto {
 
             /** NoteModifyOrCreateRequest isConflictResolved. */
             isConflictResolved: boolean;
+
+            /** NoteModifyOrCreateRequest sentHashes. */
+            sentHashes: string[];
+
+            /** NoteModifyOrCreateRequest sentHashesSupported. */
+            sentHashesSupported: boolean;
 
             /**
              * Creates a new NoteModifyOrCreateRequest instance using the specified properties.
@@ -1396,6 +1426,12 @@ export namespace proto {
 
                 /** NoteModifyOrCreateRequest isConflictResolved */
                 isConflictResolved?: (boolean|null);
+
+                /** NoteModifyOrCreateRequest sentHashes */
+                sentHashes?: (string[]|null);
+
+                /** NoteModifyOrCreateRequest sentHashesSupported */
+                sentHashesSupported?: (boolean|null);
 
                 /** Unknown fields preserved while decoding when enabled */
                 $unknowns?: Uint8Array[];
@@ -2868,6 +2904,12 @@ export namespace proto {
             /** NoteModifyAckMessage pathHash. */
             pathHash: string;
 
+            /** NoteModifyAckMessage rejected. */
+            rejected: boolean;
+
+            /** NoteModifyAckMessage contentHash. */
+            contentHash: string;
+
             /**
              * Creates a new NoteModifyAckMessage instance using the specified properties.
              * @param [properties] Properties to set
@@ -2960,6 +3002,12 @@ export namespace proto {
 
                 /** NoteModifyAckMessage pathHash */
                 pathHash?: (string|null);
+
+                /** NoteModifyAckMessage rejected */
+                rejected?: (boolean|null);
+
+                /** NoteModifyAckMessage contentHash */
+                contentHash?: (string|null);
 
                 /** Unknown fields preserved while decoding when enabled */
                 $unknowns?: Uint8Array[];

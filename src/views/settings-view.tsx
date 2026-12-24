@@ -1,3 +1,4 @@
+import { updateSyncTarget } from "../lib/settings/vault_name";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { KofiImage, WXImage } from "src/lib/utils/helpers_image";
 import { createPortal } from "react-dom";
@@ -12,16 +13,9 @@ import { $, getLocale } from "../i18n/lang";
 
 async function getClipboardContent(plugin: FastSync): Promise<void> {
   const clipboardReadTipSave = async (api: string, apiToken: string, Vault: string, tip: string) => {
-    if (plugin.settings.api != api || plugin.settings.apiToken != apiToken) {
-      plugin.wsSettingChange = true
-    }
-    plugin.settings.api = api
-    plugin.settings.apiToken = apiToken
-    plugin.settings.vault = Vault
+    const changedApi = updateSyncTarget(plugin, { api, apiToken, vault: Vault })
     plugin.clipboardReadTip = tip
-
-    plugin.localStorageManager.clearSyncTime()
-    await plugin.saveAndReloadServices()
+    await plugin.saveAndReloadServices(changedApi ? "api" : "")
     plugin.settingTab.refresh()
 
     window.setTimeout(() => {

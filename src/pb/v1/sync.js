@@ -2439,6 +2439,9 @@ export const proto = $root.proto = (() => {
              * @property {string|null} [contentHash] NoteSyncCheckRequest contentHash
              * @property {number|Long|null} [mtime] NoteSyncCheckRequest mtime
              * @property {number|Long|null} [ctime] NoteSyncCheckRequest ctime
+             * @property {string|null} [baseHash] NoteSyncCheckRequest baseHash
+             * @property {boolean|null} [baseHashMissing] NoteSyncCheckRequest baseHashMissing
+             * @property {Array.<string>|null} [sentHashes] NoteSyncCheckRequest sentHashes
              * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
              */
 
@@ -2464,6 +2467,7 @@ export const proto = $root.proto = (() => {
              * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
              */
             const NoteSyncCheckRequest = function (properties) {
+                this.sentHashes = [];
                 if (properties)
                     for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -2511,6 +2515,30 @@ export const proto = $root.proto = (() => {
             NoteSyncCheckRequest.prototype.ctime = $util.Long ? $util.Long.fromBits(0,0,false) : 0;
 
             /**
+             * NoteSyncCheckRequest baseHash.
+             * @member {string} baseHash
+             * @memberof proto.v1.NoteSyncCheckRequest
+             * @instance
+             */
+            NoteSyncCheckRequest.prototype.baseHash = "";
+
+            /**
+             * NoteSyncCheckRequest baseHashMissing.
+             * @member {boolean} baseHashMissing
+             * @memberof proto.v1.NoteSyncCheckRequest
+             * @instance
+             */
+            NoteSyncCheckRequest.prototype.baseHashMissing = false;
+
+            /**
+             * NoteSyncCheckRequest sentHashes.
+             * @member {Array.<string>} sentHashes
+             * @memberof proto.v1.NoteSyncCheckRequest
+             * @instance
+             */
+            NoteSyncCheckRequest.prototype.sentHashes = $util.emptyArray;
+
+            /**
              * Creates a new NoteSyncCheckRequest instance using the specified properties.
              * @function create
              * @memberof proto.v1.NoteSyncCheckRequest
@@ -2552,6 +2580,13 @@ export const proto = $root.proto = (() => {
                     writer.uint32(/* id 4, wireType 0 =*/32).int64(message.mtime);
                 if (message.ctime != null && $Object.hasOwnProperty.call(message, "ctime") && (typeof message.ctime === "object" ? message.ctime.low || message.ctime.high : message.ctime !== 0))
                     writer.uint32(/* id 5, wireType 0 =*/40).int64(message.ctime);
+                if (message.baseHash != null && $Object.hasOwnProperty.call(message, "baseHash") && message.baseHash !== "")
+                    writer.uint32(/* id 5000, wireType 2 =*/40002).string(message.baseHash);
+                if (message.baseHashMissing != null && $Object.hasOwnProperty.call(message, "baseHashMissing") && message.baseHashMissing !== false)
+                    writer.uint32(/* id 5001, wireType 0 =*/40008).bool(message.baseHashMissing);
+                if (message.sentHashes != null && message.sentHashes.length)
+                    for (let i = 0; i < message.sentHashes.length; ++i)
+                        writer.uint32(/* id 5002, wireType 2 =*/40018).string(message.sentHashes[i]);
                 if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                     for (let i = 0; i < message.$unknowns.length; ++i)
                         writer.raw(message.$unknowns[i]);
@@ -2644,6 +2679,32 @@ export const proto = $root.proto = (() => {
                                 delete message.ctime;
                             continue;
                         }
+                    case 5000: {
+                            if (wireType !== 2)
+                                break;
+                            if ((value = reader.stringVerify()).length)
+                                message.baseHash = value;
+                            else
+                                delete message.baseHash;
+                            continue;
+                        }
+                    case 5001: {
+                            if (wireType !== 0)
+                                break;
+                            if (value = reader.bool())
+                                message.baseHashMissing = value;
+                            else
+                                delete message.baseHashMissing;
+                            continue;
+                        }
+                    case 5002: {
+                            if (wireType !== 2)
+                                break;
+                            if (!(message.sentHashes && message.sentHashes.length))
+                                message.sentHashes = [];
+                            message.sentHashes.push(reader.stringVerify());
+                            continue;
+                        }
                     }
                     reader.skipType(wireType, _depth, tag);
                     if (!reader.discardUnknown) {
@@ -2702,6 +2763,19 @@ export const proto = $root.proto = (() => {
                 if (message.ctime != null && $Object.hasOwnProperty.call(message, "ctime"))
                     if (!$util.isInteger(message.ctime) && !(message.ctime && $util.isInteger(message.ctime.low) && $util.isInteger(message.ctime.high)))
                         return "ctime: integer|Long expected";
+                if (message.baseHash != null && $Object.hasOwnProperty.call(message, "baseHash"))
+                    if (!$util.isString(message.baseHash))
+                        return "baseHash: string expected";
+                if (message.baseHashMissing != null && $Object.hasOwnProperty.call(message, "baseHashMissing"))
+                    if (typeof message.baseHashMissing !== "boolean")
+                        return "baseHashMissing: boolean expected";
+                if (message.sentHashes != null && $Object.hasOwnProperty.call(message, "sentHashes")) {
+                    if (!$Array.isArray(message.sentHashes))
+                        return "sentHashes: array expected";
+                    for (let i = 0; i < message.sentHashes.length; ++i)
+                        if (!$util.isString(message.sentHashes[i]))
+                            return "sentHashes: string[] expected";
+                }
                 return null;
             };
 
@@ -2752,6 +2826,19 @@ export const proto = $root.proto = (() => {
                             message.ctime = object.ctime;
                         else if (typeof object.ctime === "object")
                             message.ctime = new $util.LongBits(object.ctime.low >>> 0, object.ctime.high >>> 0).toNumber();
+                if (object.baseHash != null)
+                    if (typeof object.baseHash !== "string" || object.baseHash.length)
+                        message.baseHash = $String(object.baseHash);
+                if (object.baseHashMissing != null)
+                    if (object.baseHashMissing)
+                        message.baseHashMissing = $Boolean(object.baseHashMissing);
+                if (object.sentHashes) {
+                    if (!$Array.isArray(object.sentHashes))
+                        throw $TypeError(".proto.v1.NoteSyncCheckRequest.sentHashes: array expected");
+                    message.sentHashes = $Array(object.sentHashes.length);
+                    for (let i = 0; i < object.sentHashes.length; ++i)
+                        message.sentHashes[i] = $String(object.sentHashes[i]);
+                }
                 return message;
             };
 
@@ -2772,6 +2859,8 @@ export const proto = $root.proto = (() => {
                 if (_depth > $util.recursionLimit)
                     throw $Error("max depth exceeded");
                 let object = {};
+                if (options.arrays || options.defaults)
+                    object.sentHashes = [];
                 if (options.defaults) {
                     object.path = "";
                     object.pathHash = "";
@@ -2786,6 +2875,8 @@ export const proto = $root.proto = (() => {
                         object.ctime = options.longs === $String ? long.toString() : options.longs === $Number ? long.toNumber() : typeof $BigInt !== "undefined" && options.longs === $BigInt ? long.toBigInt() : long;
                     } else
                         object.ctime = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
+                    object.baseHash = "";
+                    object.baseHashMissing = false;
                 }
                 if (message.path != null && $Object.hasOwnProperty.call(message, "path"))
                     object.path = message.path;
@@ -2807,6 +2898,15 @@ export const proto = $root.proto = (() => {
                         object.ctime = options.longs === $String ? $String(message.ctime) : message.ctime;
                     else
                         object.ctime = options.longs === $String ? $util.Long.prototype.toString.call(message.ctime) : options.longs === $Number ? new $util.LongBits(message.ctime.low >>> 0, message.ctime.high >>> 0).toNumber() : message.ctime;
+                if (message.baseHash != null && $Object.hasOwnProperty.call(message, "baseHash"))
+                    object.baseHash = message.baseHash;
+                if (message.baseHashMissing != null && $Object.hasOwnProperty.call(message, "baseHashMissing"))
+                    object.baseHashMissing = message.baseHashMissing;
+                if (message.sentHashes && message.sentHashes.length) {
+                    object.sentHashes = $Array(message.sentHashes.length);
+                    for (let j = 0; j < message.sentHashes.length; ++j)
+                        object.sentHashes[j] = message.sentHashes[j];
+                }
                 return object;
             };
 
@@ -3141,6 +3241,7 @@ export const proto = $root.proto = (() => {
              * @property {Array.<proto.v1.NoteSyncDelNote.$Properties>|null} [missingNotes] NoteSyncRequest missingNotes
              * @property {number|null} [batchIndex] NoteSyncRequest batchIndex
              * @property {number|null} [totalBatches] NoteSyncRequest totalBatches
+             * @property {boolean|null} [sentHashesSupported] NoteSyncRequest sentHashesSupported
              * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
              */
 
@@ -3240,6 +3341,14 @@ export const proto = $root.proto = (() => {
             NoteSyncRequest.prototype.totalBatches = 0;
 
             /**
+             * NoteSyncRequest sentHashesSupported.
+             * @member {boolean} sentHashesSupported
+             * @memberof proto.v1.NoteSyncRequest
+             * @instance
+             */
+            NoteSyncRequest.prototype.sentHashesSupported = false;
+
+            /**
              * Creates a new NoteSyncRequest instance using the specified properties.
              * @function create
              * @memberof proto.v1.NoteSyncRequest
@@ -3290,6 +3399,8 @@ export const proto = $root.proto = (() => {
                     writer.uint32(/* id 7, wireType 0 =*/56).int32(message.batchIndex);
                 if (message.totalBatches != null && $Object.hasOwnProperty.call(message, "totalBatches") && message.totalBatches !== 0)
                     writer.uint32(/* id 8, wireType 0 =*/64).int32(message.totalBatches);
+                if (message.sentHashesSupported != null && $Object.hasOwnProperty.call(message, "sentHashesSupported") && message.sentHashesSupported !== false)
+                    writer.uint32(/* id 5000, wireType 0 =*/40000).bool(message.sentHashesSupported);
                 if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                     for (let i = 0; i < message.$unknowns.length; ++i)
                         writer.raw(message.$unknowns[i]);
@@ -3406,6 +3517,15 @@ export const proto = $root.proto = (() => {
                                 delete message.totalBatches;
                             continue;
                         }
+                    case 5000: {
+                            if (wireType !== 0)
+                                break;
+                            if (value = reader.bool())
+                                message.sentHashesSupported = value;
+                            else
+                                delete message.sentHashesSupported;
+                            continue;
+                        }
                     }
                     reader.skipType(wireType, _depth, tag);
                     if (!reader.discardUnknown) {
@@ -3491,6 +3611,9 @@ export const proto = $root.proto = (() => {
                 if (message.totalBatches != null && $Object.hasOwnProperty.call(message, "totalBatches"))
                     if (!$util.isInteger(message.totalBatches))
                         return "totalBatches: integer expected";
+                if (message.sentHashesSupported != null && $Object.hasOwnProperty.call(message, "sentHashesSupported"))
+                    if (typeof message.sentHashesSupported !== "boolean")
+                        return "sentHashesSupported: boolean expected";
                 return null;
             };
 
@@ -3564,6 +3687,9 @@ export const proto = $root.proto = (() => {
                 if (object.totalBatches != null)
                     if ($Number(object.totalBatches) !== 0)
                         message.totalBatches = object.totalBatches | 0;
+                if (object.sentHashesSupported != null)
+                    if (object.sentHashesSupported)
+                        message.sentHashesSupported = $Boolean(object.sentHashesSupported);
                 return message;
             };
 
@@ -3599,6 +3725,7 @@ export const proto = $root.proto = (() => {
                         object.lastTime = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
                     object.batchIndex = 0;
                     object.totalBatches = 0;
+                    object.sentHashesSupported = false;
                 }
                 if (message.context != null && $Object.hasOwnProperty.call(message, "context"))
                     object.context = message.context;
@@ -3630,6 +3757,8 @@ export const proto = $root.proto = (() => {
                     object.batchIndex = message.batchIndex;
                 if (message.totalBatches != null && $Object.hasOwnProperty.call(message, "totalBatches"))
                     object.totalBatches = message.totalBatches;
+                if (message.sentHashesSupported != null && $Object.hasOwnProperty.call(message, "sentHashesSupported"))
+                    object.sentHashesSupported = message.sentHashesSupported;
                 return object;
             };
 
@@ -3678,6 +3807,8 @@ export const proto = $root.proto = (() => {
              * @property {boolean|null} [createOnly] NoteModifyOrCreateRequest createOnly
              * @property {string|null} [context] NoteModifyOrCreateRequest context
              * @property {boolean|null} [isConflictResolved] NoteModifyOrCreateRequest isConflictResolved
+             * @property {Array.<string>|null} [sentHashes] NoteModifyOrCreateRequest sentHashes
+             * @property {boolean|null} [sentHashesSupported] NoteModifyOrCreateRequest sentHashesSupported
              * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
              */
 
@@ -3703,6 +3834,7 @@ export const proto = $root.proto = (() => {
              * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
              */
             const NoteModifyOrCreateRequest = function (properties) {
+                this.sentHashes = [];
                 if (properties)
                     for (let keys = $Object.keys(properties), i = 0; i < keys.length; ++i)
                         if (properties[keys[i]] != null && keys[i] !== "__proto__")
@@ -3806,6 +3938,22 @@ export const proto = $root.proto = (() => {
             NoteModifyOrCreateRequest.prototype.isConflictResolved = false;
 
             /**
+             * NoteModifyOrCreateRequest sentHashes.
+             * @member {Array.<string>} sentHashes
+             * @memberof proto.v1.NoteModifyOrCreateRequest
+             * @instance
+             */
+            NoteModifyOrCreateRequest.prototype.sentHashes = $util.emptyArray;
+
+            /**
+             * NoteModifyOrCreateRequest sentHashesSupported.
+             * @member {boolean} sentHashesSupported
+             * @memberof proto.v1.NoteModifyOrCreateRequest
+             * @instance
+             */
+            NoteModifyOrCreateRequest.prototype.sentHashesSupported = false;
+
+            /**
              * Creates a new NoteModifyOrCreateRequest instance using the specified properties.
              * @function create
              * @memberof proto.v1.NoteModifyOrCreateRequest
@@ -3861,6 +4009,11 @@ export const proto = $root.proto = (() => {
                     writer.uint32(/* id 11, wireType 2 =*/90).string(message.context);
                 if (message.isConflictResolved != null && $Object.hasOwnProperty.call(message, "isConflictResolved") && message.isConflictResolved !== false)
                     writer.uint32(/* id 12, wireType 0 =*/96).bool(message.isConflictResolved);
+                if (message.sentHashes != null && message.sentHashes.length)
+                    for (let i = 0; i < message.sentHashes.length; ++i)
+                        writer.uint32(/* id 5000, wireType 2 =*/40002).string(message.sentHashes[i]);
+                if (message.sentHashesSupported != null && $Object.hasOwnProperty.call(message, "sentHashesSupported") && message.sentHashesSupported !== false)
+                    writer.uint32(/* id 5001, wireType 0 =*/40008).bool(message.sentHashesSupported);
                 if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                     for (let i = 0; i < message.$unknowns.length; ++i)
                         writer.raw(message.$unknowns[i]);
@@ -4016,6 +4169,23 @@ export const proto = $root.proto = (() => {
                                 delete message.isConflictResolved;
                             continue;
                         }
+                    case 5000: {
+                            if (wireType !== 2)
+                                break;
+                            if (!(message.sentHashes && message.sentHashes.length))
+                                message.sentHashes = [];
+                            message.sentHashes.push(reader.stringVerify());
+                            continue;
+                        }
+                    case 5001: {
+                            if (wireType !== 0)
+                                break;
+                            if (value = reader.bool())
+                                message.sentHashesSupported = value;
+                            else
+                                delete message.sentHashesSupported;
+                            continue;
+                        }
                     }
                     reader.skipType(wireType, _depth, tag);
                     if (!reader.discardUnknown) {
@@ -4095,6 +4265,16 @@ export const proto = $root.proto = (() => {
                 if (message.isConflictResolved != null && $Object.hasOwnProperty.call(message, "isConflictResolved"))
                     if (typeof message.isConflictResolved !== "boolean")
                         return "isConflictResolved: boolean expected";
+                if (message.sentHashes != null && $Object.hasOwnProperty.call(message, "sentHashes")) {
+                    if (!$Array.isArray(message.sentHashes))
+                        return "sentHashes: array expected";
+                    for (let i = 0; i < message.sentHashes.length; ++i)
+                        if (!$util.isString(message.sentHashes[i]))
+                            return "sentHashes: string[] expected";
+                }
+                if (message.sentHashesSupported != null && $Object.hasOwnProperty.call(message, "sentHashesSupported"))
+                    if (typeof message.sentHashesSupported !== "boolean")
+                        return "sentHashesSupported: boolean expected";
                 return null;
             };
 
@@ -4166,6 +4346,16 @@ export const proto = $root.proto = (() => {
                 if (object.isConflictResolved != null)
                     if (object.isConflictResolved)
                         message.isConflictResolved = $Boolean(object.isConflictResolved);
+                if (object.sentHashes) {
+                    if (!$Array.isArray(object.sentHashes))
+                        throw $TypeError(".proto.v1.NoteModifyOrCreateRequest.sentHashes: array expected");
+                    message.sentHashes = $Array(object.sentHashes.length);
+                    for (let i = 0; i < object.sentHashes.length; ++i)
+                        message.sentHashes[i] = $String(object.sentHashes[i]);
+                }
+                if (object.sentHashesSupported != null)
+                    if (object.sentHashesSupported)
+                        message.sentHashesSupported = $Boolean(object.sentHashesSupported);
                 return message;
             };
 
@@ -4186,6 +4376,8 @@ export const proto = $root.proto = (() => {
                 if (_depth > $util.recursionLimit)
                     throw $Error("max depth exceeded");
                 let object = {};
+                if (options.arrays || options.defaults)
+                    object.sentHashes = [];
                 if (options.defaults) {
                     object.vault = "";
                     object.path = "";
@@ -4207,6 +4399,7 @@ export const proto = $root.proto = (() => {
                     object.createOnly = false;
                     object.context = "";
                     object.isConflictResolved = false;
+                    object.sentHashesSupported = false;
                 }
                 if (message.vault != null && $Object.hasOwnProperty.call(message, "vault"))
                     object.vault = message.vault;
@@ -4242,6 +4435,13 @@ export const proto = $root.proto = (() => {
                     object.context = message.context;
                 if (message.isConflictResolved != null && $Object.hasOwnProperty.call(message, "isConflictResolved"))
                     object.isConflictResolved = message.isConflictResolved;
+                if (message.sentHashes && message.sentHashes.length) {
+                    object.sentHashes = $Array(message.sentHashes.length);
+                    for (let j = 0; j < message.sentHashes.length; ++j)
+                        object.sentHashes[j] = message.sentHashes[j];
+                }
+                if (message.sentHashesSupported != null && $Object.hasOwnProperty.call(message, "sentHashesSupported"))
+                    object.sentHashesSupported = message.sentHashesSupported;
                 return object;
             };
 
@@ -8561,6 +8761,8 @@ export const proto = $root.proto = (() => {
              * @property {number|Long|null} [lastTime] NoteModifyAckMessage lastTime
              * @property {string|null} [path] NoteModifyAckMessage path
              * @property {string|null} [pathHash] NoteModifyAckMessage pathHash
+             * @property {boolean|null} [rejected] NoteModifyAckMessage rejected
+             * @property {string|null} [contentHash] NoteModifyAckMessage contentHash
              * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
              */
 
@@ -8617,6 +8819,22 @@ export const proto = $root.proto = (() => {
             NoteModifyAckMessage.prototype.pathHash = "";
 
             /**
+             * NoteModifyAckMessage rejected.
+             * @member {boolean} rejected
+             * @memberof proto.v1.NoteModifyAckMessage
+             * @instance
+             */
+            NoteModifyAckMessage.prototype.rejected = false;
+
+            /**
+             * NoteModifyAckMessage contentHash.
+             * @member {string} contentHash
+             * @memberof proto.v1.NoteModifyAckMessage
+             * @instance
+             */
+            NoteModifyAckMessage.prototype.contentHash = "";
+
+            /**
              * Creates a new NoteModifyAckMessage instance using the specified properties.
              * @function create
              * @memberof proto.v1.NoteModifyAckMessage
@@ -8654,6 +8872,10 @@ export const proto = $root.proto = (() => {
                     writer.uint32(/* id 2, wireType 2 =*/18).string(message.path);
                 if (message.pathHash != null && $Object.hasOwnProperty.call(message, "pathHash") && message.pathHash !== "")
                     writer.uint32(/* id 3, wireType 2 =*/26).string(message.pathHash);
+                if (message.rejected != null && $Object.hasOwnProperty.call(message, "rejected") && message.rejected !== false)
+                    writer.uint32(/* id 5000, wireType 0 =*/40000).bool(message.rejected);
+                if (message.contentHash != null && $Object.hasOwnProperty.call(message, "contentHash") && message.contentHash !== "")
+                    writer.uint32(/* id 5001, wireType 2 =*/40010).string(message.contentHash);
                 if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                     for (let i = 0; i < message.$unknowns.length; ++i)
                         writer.raw(message.$unknowns[i]);
@@ -8728,6 +8950,24 @@ export const proto = $root.proto = (() => {
                                 delete message.pathHash;
                             continue;
                         }
+                    case 5000: {
+                            if (wireType !== 0)
+                                break;
+                            if (value = reader.bool())
+                                message.rejected = value;
+                            else
+                                delete message.rejected;
+                            continue;
+                        }
+                    case 5001: {
+                            if (wireType !== 2)
+                                break;
+                            if ((value = reader.stringVerify()).length)
+                                message.contentHash = value;
+                            else
+                                delete message.contentHash;
+                            continue;
+                        }
                     }
                     reader.skipType(wireType, _depth, tag);
                     if (!reader.discardUnknown) {
@@ -8780,6 +9020,12 @@ export const proto = $root.proto = (() => {
                 if (message.pathHash != null && $Object.hasOwnProperty.call(message, "pathHash"))
                     if (!$util.isString(message.pathHash))
                         return "pathHash: string expected";
+                if (message.rejected != null && $Object.hasOwnProperty.call(message, "rejected"))
+                    if (typeof message.rejected !== "boolean")
+                        return "rejected: boolean expected";
+                if (message.contentHash != null && $Object.hasOwnProperty.call(message, "contentHash"))
+                    if (!$util.isString(message.contentHash))
+                        return "contentHash: string expected";
                 return null;
             };
 
@@ -8817,6 +9063,12 @@ export const proto = $root.proto = (() => {
                 if (object.pathHash != null)
                     if (typeof object.pathHash !== "string" || object.pathHash.length)
                         message.pathHash = $String(object.pathHash);
+                if (object.rejected != null)
+                    if (object.rejected)
+                        message.rejected = $Boolean(object.rejected);
+                if (object.contentHash != null)
+                    if (typeof object.contentHash !== "string" || object.contentHash.length)
+                        message.contentHash = $String(object.contentHash);
                 return message;
             };
 
@@ -8845,6 +9097,8 @@ export const proto = $root.proto = (() => {
                         object.lastTime = options.longs === $String ? "0" : typeof $BigInt !== "undefined" && options.longs === $BigInt ? $BigInt("0") : 0;
                     object.path = "";
                     object.pathHash = "";
+                    object.rejected = false;
+                    object.contentHash = "";
                 }
                 if (message.lastTime != null && $Object.hasOwnProperty.call(message, "lastTime"))
                     if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
@@ -8857,6 +9111,10 @@ export const proto = $root.proto = (() => {
                     object.path = message.path;
                 if (message.pathHash != null && $Object.hasOwnProperty.call(message, "pathHash"))
                     object.pathHash = message.pathHash;
+                if (message.rejected != null && $Object.hasOwnProperty.call(message, "rejected"))
+                    object.rejected = message.rejected;
+                if (message.contentHash != null && $Object.hasOwnProperty.call(message, "contentHash"))
+                    object.contentHash = message.contentHash;
                 return object;
             };
 

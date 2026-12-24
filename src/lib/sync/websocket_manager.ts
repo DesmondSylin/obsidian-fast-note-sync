@@ -257,6 +257,8 @@ export class WebSocketManager {
     const state = this.plugin.syncState;
     if (state.noteRound) state.activeSyncContext = null;
     state.noteRound = undefined;
+    state.resolvedNotes.clear();
+    state.rejectedNotes.clear();
     state.pendingNotePushPageIndex.clear();
     this.plugin.progressTracker.stopNoteRetries();
     this.plugin.syncPageStateMap.delete("note");
@@ -418,16 +420,16 @@ export class WebSocketManager {
     if (data.code <= 0 || data.code >= 300) {
       // 处理冲突相关错误码
       if (data.code === ERROR_SYNC_CONFLICT) {
-        void this.handleConflictError(data);
-        const payloadData = data.data;
-        let path: unknown = null;
-        if (payloadData && typeof payloadData === "object") {
-          path = payloadData.path ?? payloadData.Path;
-        }
-        if (typeof path === "string") {
+        const round = this.plugin.syncState.noteRound;
+        const path = data.data?.path ?? data.data?.Path;
+        void this.handleConflictError(data).catch((error: unknown) => {
+          dump("Failed to record note conflict", error);
+          return false;
+        }).then(saved => {
+          if (typeof path !== "string" || !ownsNoteRound(this.plugin, round) || this.plugin.websocket !== this) return;
           this.plugin.concurrencyLimiter.releaseSlot(path);
-          finishNotePush(this.plugin, path, true);
-        }
+          finishNotePush(this.plugin, path, !saved);
+        });
       } else if (data.code === 463 && typeof data.data?.sessionID === "string") {
         receiveFileUploadSessionNotFound(data.data.sessionID, this.plugin);
       } else {
@@ -597,6 +599,7 @@ export class WebSocketManager {
   }
 
   private async handleConflictError(data: StructuredMessageData) {
+    const round = this.plugin.syncState.noteRound;
     const payloadData = data.data;
     let path = "";
     let serverContent = "";
@@ -629,8 +632,8 @@ export class WebSocketManager {
          "serverHash:", serverHash, 
          "strategy:", this.plugin.settings.offlineSyncStrategy);
 
-    if (this.plugin.settings.offlineSyncStrategy === "manualMerge" &&
-        path !== "" && serverContent !== "" && serverHash !== "") {
+    if ((!this.plugin.settings.offlineSyncStrategy || this.plugin.settings.offlineSyncStrategy === "manualMerge") &&
+        path !== "" && serverHash !== "") {
       
       const conflictData = {
         serverContent,
@@ -665,12 +668,15 @@ export class WebSocketManager {
         await adapter.write(remoteBackupPath, serverContent);
       } catch (e) {
         dump("Failed to create conflict-notes backup files:", e);
+        return false;
       }
 
+      if (!ownsNoteRound(this.plugin, round) || this.plugin.websocket !== this) return false;
       this.plugin.syncState.conflictedPaths.add(path);
       this.plugin.syncState.newConflictedPathsThisRound.add(path);
-      this.plugin.localStorageManager.setConflictedPaths(this.plugin.syncState.conflictedPaths);
+      const persisted = this.plugin.localStorageManager.setConflictedPaths(this.plugin.syncState.conflictedPaths);
       this.plugin.statusBarManager.updateConflictBadge();
+      return persisted !== false;
     } else {
       if (typeof path === "string") {
         dump("Conflict detected:", { code: data.code, Path: path, message: data.message });

@@ -290,6 +290,7 @@ export class FileHashManager {
    */
   setFileHash(path: string, hash: string, mtime: number = 0, size: number = 0): void {
     this.hashMap.set(path, { hash, mtime, size });
+    this.plugin.syncState?.noteRound?.listed.delete(path);
     this.syncHashMap.set(path, hash);
     this.scheduleSave();
   }
@@ -312,6 +313,7 @@ export class FileHashManager {
    * 删除指定路径的哈希
    */
   removeFileHash(path: string): void {
+    this.plugin.syncState?.sentNotes.remove(this.plugin, path);
     const deleted1 = this.hashMap.delete(path);
     const deleted2 = this.syncHashMap.delete(path);
     if (deleted1 || deleted2) {
@@ -322,6 +324,7 @@ export class FileHashManager {
   removeFileHashes(paths: Iterable<string>): void {
     let changed = false;
     for (const path of paths) {
+      this.plugin.syncState?.sentNotes.remove(this.plugin, path);
       changed = this.hashMap.delete(path) || changed;
       changed = this.syncHashMap.delete(path) || changed;
     }
@@ -463,12 +466,25 @@ export class FileHashManager {
    */
   async rebuildHashMap(): Promise<void> {
     dump("FileHashManager: 手动重建哈希映射");
-    this.clearAll();
+    this.hashMap.clear();
     await this.buildFileHashMap();
-    // 重新扫描完成后，将本地最新计算的哈希复制写入同步基准，作为当前最新的同步对齐基准
-    for (const [path, cache] of this.hashMap.entries()) {
-      this.syncHashMap.set(path, cache.hash);
+    for (const path of this.syncHashMap.keys()) {
+      if (!path.endsWith(".md") || !this.plugin.app.vault.getFileByPath(path)) {
+        this.syncHashMap.delete(path);
+        this.plugin.syncState.noteRound?.listed.delete(path);
+      }
     }
+    for (const [path, cache] of this.hashMap) {
+      if (!path.endsWith(".md")) this.syncHashMap.set(path, cache.hash);
+    }
+    this.saveSyncToStorage();
+  }
+
+  clearNoteBases(): void {
+    for (const path of this.syncHashMap.keys()) {
+      if (path.endsWith(".md")) this.syncHashMap.delete(path);
+    }
+    this.plugin.syncState.sentNotes.clear(this.plugin);
     this.saveSyncToStorage();
   }
 
@@ -476,6 +492,7 @@ export class FileHashManager {
    * 清理所有哈希表内容
    */
   clearAll(): void {
+    this.plugin.syncState.sentNotes.clear(this.plugin);
     this.hashMap.clear();
     this.syncHashMap.clear();
     this.saveToStorage();
@@ -526,6 +543,7 @@ export class FileHashManager {
     for (const path of this.hashMap.keys()) {
       if (isPathExcluded(path, this.plugin)) {
         this.hashMap.delete(path);
+        this.plugin.syncState.noteRound?.listed.delete(path);
         this.syncHashMap.delete(path);
         deletedCount++;
       }

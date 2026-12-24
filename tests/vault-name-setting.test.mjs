@@ -34,6 +34,7 @@ assert.equal(typeof updateVaultName, "function");
 let clearCount = 0;
 let saveCount = 0;
 const plugin = {
+  fileHashManager: { clearNoteBases() {} },
   settings: { vault: "Original" },
   wsSettingChange: false,
   localStorageManager: {

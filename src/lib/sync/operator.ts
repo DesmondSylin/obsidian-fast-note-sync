@@ -484,10 +484,6 @@ async function receiveSyncEndWrapper(data: unknown, plugin: FastSync, type: "not
   if (type === "note") {
     plugin.fileHashManager.removeFileHashes(plugin.pendingDeleteNotePaths)
     plugin.pendingDeleteNotePaths.clear()
-    // 同步结束，提交本轮同步中可能产生的待确认上传 hash
-    plugin.fileHashManager.setFileHashes(plugin.pendingNoteModifies, (path) => plugin.app.vault.getFileByPath(path)?.stat)
-    plugin.pendingNoteModifies.clear()
-    plugin.localStorageManager.clearPending('pendingNoteModifies')
     // 同步结束，提交扫描阶段计算出的哈希 (Commit hashes calculated during scan)
     commitScannedHashes(plugin.scannedNoteHashes, (m) => plugin.fileHashManager.bulkSetFromScanned(m));
     // 同步结束，强制落盘本轮防抖累积的哈希写入
@@ -536,6 +532,7 @@ async function receiveSyncEndWrapper(data: unknown, plugin: FastSync, type: "not
   // 3. 调用原始 End 处理函数 (更新时间戳等)
   if (type === "note") {
     if (offlineGuardSkipped) {
+      plugin.syncState.rejectedNotes.clear();
       plugin.syncState.noteRound = undefined;
       plugin.syncTypeCompleteCount++;
     } else {
@@ -682,6 +679,7 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
     // 清空上一轮 NeedPush→Ack 页归属查找表（C3，见 sync_state.ts 注释），避免残留条目误归账到新一轮的页
     // Clear the previous round's NeedPush->Ack page-attribution lookup maps (C3, see sync_state.ts
     // comment), preventing stale entries from misattributing completions in the new round
+    plugin.syncState.rejectedNotes.clear();
     plugin.syncState.pendingNotePushPageIndex.clear()
     plugin.syncState.pendingFilePushPageIndex.clear()
     plugin.syncState.pendingConfigPushPageIndex.clear()
@@ -823,6 +821,7 @@ export const handleSync = async function (plugin: FastSync, isLoadLastTime: bool
                 && file.stat.mtime < Number(plugin.localStorageManager.getMetadata("lastNoteSyncTime"))
                 && plugin.fileHashManager.getPathHash(file.path) !== null
                 && !plugin.pendingNoteModifies.has(file.path)
+                && !plugin.syncState.sentNotes.last(file.path)
                 && !plugin.syncState.conflictedPaths.has(file.path)) continue;
 
               // Skip excessively large .md files (>noteSyncLimit MB)
@@ -1162,6 +1161,7 @@ export function cancelSync(plugin: FastSync): void {
   plugin.pendingNoteDeleteAcks.clear();
   plugin.pendingFileDeleteAcks.clear();
   plugin.pendingConfigDeleteAcks.clear();
+  plugin.syncState.rejectedNotes.clear();
   plugin.syncState.pendingNotePushPageIndex.clear();
   plugin.syncState.pendingFilePushPageIndex.clear();
   plugin.syncState.pendingConfigPushPageIndex.clear();
@@ -1518,8 +1518,9 @@ export const handleRequestSend = async function (plugin: FastSync, syncMode: Syn
     plugin.syncState.noteCursorBlocked = true;
     plugin.syncState.noteRound = {
       vault: plugin.settings.vault, socket: plugin.websocket.client.ws,
-      context: noteData.context ?? "", failed: false, claimed: new Set(),
+      context: noteData.context ?? "", failed: false, claimed: new Set(), listed: new Map(),
     };
+    const round = plugin.syncState.noteRound;
     jobs.push(sendSyncInBatches(
       plugin,
       "NoteSync",
@@ -1531,7 +1532,12 @@ export const handleRequestSend = async function (plugin: FastSync, syncMode: Syn
       (mainChunk, delChunk, missingChunk, batchIndex, totalBatches) => ({
         vault: plugin.settings.vault,
         lastTime: noteData.lastTime,
-        notes: mainChunk,
+        sentHashesSupported: true,
+        notes: mainChunk.map(note => {
+          const sent = plugin.syncState.sentNotes;
+          round.listed.set(note.path, { hash: note.contentHash, through: sent.last(note.path) });
+          return { ...note, sentHashes: sent.hashes(note.path) };
+        }),
         context: noteData.context,
         batchIndex,
         totalBatches,
@@ -1539,9 +1545,12 @@ export const handleRequestSend = async function (plugin: FastSync, syncMode: Syn
         ...(missingChunk.length > 0 ? { missingNotes: missingChunk } : {}),
       }),
       () => {
-        if (plugin.syncState.activeSyncContext !== noteData.context) return;
+        if (!ownsNoteRound(plugin, round)) return;
         for (const note of noteData.notes) {
-          plugin.pendingNoteModifies.set(note.path, note.contentHash);
+          if (!round.listed.has(note.path)) continue;
+          if (note.baseHash !== note.contentHash && round.listed.get(note.path)?.through === plugin.syncState.sentNotes.last(note.path)) {
+            plugin.pendingNoteModifies.set(note.path, note.contentHash);
+          }
         }
         plugin.localStorageManager.savePending('pendingNoteModifies', plugin.pendingNoteModifies);
       }

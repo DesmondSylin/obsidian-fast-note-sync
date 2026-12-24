@@ -1,3 +1,4 @@
+import { SentNotes, type SentNote } from "./note_sent";
 import type { FileDownloadSession } from "../utils/types";
 
 /**
@@ -20,6 +21,9 @@ export interface SyncTaskStats {
  * 集中管理同步会话的运行时状态，避免在 FastSync 插件类中散落 30+ 个字段。
  */
 export class SyncState {
+  readonly sentNotes = new SentNotes();
+  readonly rejectedNotes = new Map<string, { hash: string; context: string }>();
+  readonly resolvedNotes = new Map<string, string>();
   /** 发生冲突且等待手动解决的笔记路径集合，用于在解决前抑制重复上传和弹窗 / Paths with pending conflict resolution */
   public conflictedPaths: Set<string> = new Set();
   /** 本轮同步中新捕获到的需要手动解决的冲突路径集合，用以在同步结束时判定是否弹出冲突列表框 / New conflicted paths detected in this round */
@@ -93,6 +97,7 @@ export class SyncState {
     expected?: number;
     failed: boolean;
     claimed: Set<string>;
+    listed: Map<string, { hash: string; through?: SentNote }>;
   };
   /** 用户通过 ribbon 手动触发的待执行同步类型（断开时暂存，重连成功后执行）
    *  Pending sync type triggered manually via ribbon (stored when disconnected, executed after reconnect) */
@@ -239,6 +244,7 @@ export class SyncState {
    */
   resetSession() {
     this.noteRound = undefined;
+    this.rejectedNotes.clear();
     this.pendingNotePushPageIndex.clear();
     if (this.progressCheckIntervalId !== null) {
       window.clearInterval(this.progressCheckIntervalId);

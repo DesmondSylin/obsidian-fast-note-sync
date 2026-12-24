@@ -15,7 +15,7 @@ import { ShareManageModal } from "./views/share-manage-modal";
 import { RuleEditor } from "./views/rule-editor";
 import { $ } from "./i18n/lang";
 import FastSync from "./main";
-import { updateVaultName } from "./lib/settings/vault_name";
+import { updateVaultName, updateSyncTarget } from "./lib/settings/vault_name";
 
 
 export interface PluginSettings {
@@ -1106,10 +1106,8 @@ export class SettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.api)
           .onChange(async (value) => {
             if (value != this.plugin.settings.api) {
-              this.plugin.wsSettingChange = true
-              this.plugin.settings.api = value
-              this.plugin.localStorageManager.clearSyncTime()
-              await this.plugin.saveAndReloadServices()
+              updateSyncTarget(this.plugin, { api: value })
+              await this.plugin.saveAndReloadServices("api")
             }
           }),
       )
@@ -1129,9 +1127,7 @@ export class SettingTab extends PluginSettingTab {
           .setValue(this.plugin.settings.apiToken)
           .onChange(async (value) => {
             if (value != this.plugin.settings.apiToken) {
-              this.plugin.wsSettingChange = true
-              this.plugin.settings.apiToken = value
-              this.plugin.localStorageManager.clearSyncTime()
+              updateSyncTarget(this.plugin, { apiToken: value })
               await this.plugin.saveAndReloadServices()
             }
           }),
