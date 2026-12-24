@@ -10,7 +10,7 @@ export interface SystemWriteAdapter extends SystemAdapter {
     rmdir(path: string, recursive: boolean): Promise<void>;
 }
 export interface SystemVersion { id: number; unit_id?: number; event: "upload" | "backup" | "delete"; unit_hash: string }
-export interface OperationPlan { units: string[]; deleting: string[]; backup: string[]; readOnly: boolean; batch: boolean }
+export interface OperationPlan { units: string[]; deleting: string[]; backup: string[]; oversized: string[]; unitMaxSize: number; readOnly: boolean; batch: boolean; restore?: { id: number; time?: string } }
 export interface MissingDependency { unit_key: string; available: boolean }
 export interface OperationHost {
     clientName?(): string; configDir(): string; otherDirs(): string[]; readOnly(): boolean; mobile(): boolean;
@@ -187,7 +187,7 @@ export class SystemOperations {
         }
         if (row.category === "other" && files.length && !this.host.otherDirs().includes(row.unit_key.slice(6))) await this.host.addOtherDir(row.unit_key.slice(6));
     }
-    async execute(profile: number, rows: ComparisonRow[], direction: "upload" | "download", options: { batch?: boolean; versionId?: number; allRows?: ComparisonRow[] } = {}): Promise<void> {
+    async execute(profile: number, rows: ComparisonRow[], direction: "upload" | "download", options: { batch?: boolean; versionId?: number; versionTime?: string; allRows?: ComparisonRow[] } = {}): Promise<void> {
         if (this.busy) throw new Error("An operation is already running");
         this.busy = true;
         const selected = options.batch ? batchCandidates(rows, direction) : rows;
@@ -198,7 +198,7 @@ export class SystemOperations {
             const cancelled = (): void => { for (const row of selected) this.host.log(`${action}_cancelled`, row.unit_key); };
             if (direction === "upload") {
                 if (this.host.readOnly()) throw new Error("Read-only mode");
-                if ((options.batch || selected.some(row => !row.local)) && await this.host.confirm({ units: selected.map(r => r.unit_key), deleting: selected.filter(r => !r.local).map(r => r.unit_key), backup: [], readOnly: false, batch: !!options.batch }) === "cancel") { cancelled(); return; }
+                if ((options.batch || selected.some(row => !row.local)) && await this.host.confirm({ units: selected.map(r => r.unit_key), deleting: selected.filter(r => !r.local).map(r => r.unit_key), backup: [], oversized: [], unitMaxSize: this.client.unitMaxSize, readOnly: false, batch: !!options.batch }) === "cancel") { cancelled(); return; }
                 for (const row of selected) { await this.commit(profile, row, row.local ? "upload" : "delete"); this.host.log(row.local ? action : "delete_remote", row.unit_key); }
                 if (options.batch) this.host.log("batch_upload", selected.map(r => r.unit_key).join(", "));
                 return;
@@ -225,12 +225,16 @@ export class SystemOperations {
                 if (!result.exists) backup.push(plan.row);
             }
             const deleting = plans.filter(plan => !plan.files.length).map(plan => plan.row.unit_key);
-            if (backup.length || deleting.length || options.batch) {
-                const choice = await this.host.confirm({ units: plans.map(p => p.row.unit_key), deleting, backup: backup.map(r => r.unit_key), readOnly: this.host.readOnly(), batch: !!options.batch });
+            // Oversized units cannot be backed up, but overwriting them still needs a confirmation.
+            const oversized = backup.filter(row => row.local!.size > this.client.unitMaxSize);
+            const backable = backup.filter(row => !oversized.includes(row));
+            if (options.versionId || backup.length || deleting.length || options.batch) {
+                const choice = await this.host.confirm({ units: plans.map(p => p.row.unit_key), deleting, backup: backable.map(r => r.unit_key), oversized: oversized.map(r => r.unit_key), unitMaxSize: this.client.unitMaxSize, readOnly: this.host.readOnly(), batch: !!options.batch,
+                    restore: options.versionId ? { id: options.versionId, time: options.versionTime } : undefined });
                 if (choice === "cancel") { cancelled(); return; }
                 if (choice === "backup") {
                     if (this.host.readOnly()) throw new Error("Read-only mode");
-                    for (const row of backup) await this.commit(profile, row, "backup");
+                    for (const row of backable) await this.commit(profile, row, "backup");
                 }
             }
             // Verify the local snapshot after dialogs, before any local writes.

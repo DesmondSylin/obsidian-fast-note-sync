@@ -4,7 +4,7 @@ const bundle = await build({ stdin: { contents: 'export * from "./src/lib/system
 const { SystemOperations, SystemScanner, SystemHashCache, hashFile, unitHash, compareUnits, preserveSelfPlugin, referencedUnits, destination } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString("base64")}`);
 const encode = s => new TextEncoder().encode(s);
 const decode = b => new TextDecoder().decode(b);
-function harness(initial = {}, configDir = ".obsidian") {
+function harness(initial = {}, configDir = ".obsidian", archived = false) {
     const disk = new Map(Object.entries(initial).map(([p, v]) => [p, encode(v)]));
     const changes = [], calls = [], logs = [], versions = new Map(), blobs = new Map(), dirs = [];
     let choice = "continue", readOnly = false, dependencyChoice = "include", corrupt = false;
@@ -17,7 +17,7 @@ function harness(initial = {}, configDir = ".obsidian") {
     const client = { unitMaxSize: 1e7, async request(action, data) {
         calls.push([action, data]);
         if (action === "SysUnitManifest") return versions.get(data.version_id);
-        if (action === "SysHistoryHash") return { exists: false };
+        if (action === "SysHistoryHash") return { exists: archived };
         if (action === "SysUnitPrepare") return { session_id: "test", missing: data.files.map(f => f.blob_hash) };
         return {};
     }, async uploadBlob(session, hash, content) { blobs.set(hash, content); }, async downloadBlob(id, hash) { return corrupt ? encode("bad") : blobs.get(hash); } };
@@ -30,7 +30,7 @@ function harness(initial = {}, configDir = ".obsidian") {
         versions.set(id, { version: { id, unit_id: id, event, unit_hash: hash }, files });
         return { id, category, unit_key: key, event, current_version_id: event === "backup" ? null : id, unit_hash: hash, size: files.reduce((n, f) => n + f.size, 0) };
     }
-    return { disk, changes, calls, logs, versions, dirs, remote, adapter, host, ops: new SystemOperations(client, adapter, host), setChoice: c => choice = c, setReadOnly: v => readOnly = v, setCorrupt: () => corrupt = true,
+    return { disk, changes, calls, logs, versions, dirs, remote, adapter, client, host, ops: new SystemOperations(client, adapter, host), setChoice: c => choice = c, setReadOnly: v => readOnly = v, setCorrupt: () => corrupt = true,
         async rows(remotes, otherDirs = []) { return compareUnits(await new SystemScanner(adapter, new SystemHashCache()).scan(configDir, otherDirs), remotes, configDir, 1e7, true); } };
 }
 {
@@ -128,3 +128,92 @@ console.log("System operations: deletion restore, desktop-only, overlap and logs
     assert.deepEqual([...preserved.slice(0, 3)], [0xef, 0xbb, 0xbf]);
     assert.ok(decode(preserved).endsWith("\r\n"));
 }
+for (const archived of [true, false]) for (const restore of [true, false]) {
+    const path = ".obsidian/snippets/a.css";
+    const h = harness({ [path]: "local" }, ".obsidian", archived);
+    const r = await h.remote("snippets/a.css", "snippets", { "a.css": "old" });
+    h.setChoice("cancel");
+    await h.ops.execute(1, await h.rows([r]), "download", restore ? {versionId:r.id, versionTime:"2026-12-01"} : {});
+    const confirms = h.calls.filter(([action]) => action === "confirm");
+    const prompted = restore || !archived;
+    assert.equal(confirms.length, Number(prompted));
+    if (prompted) {
+        assert.deepEqual(confirms[0][1].restore, restore ? {id:r.id,time:"2026-12-01"} : undefined);
+        assert.deepEqual(confirms[0][1].backup, archived ? [] : [r.unit_key]);
+        assert.deepEqual(h.changes, []);
+    }
+    assert.equal(decode(h.disk.get(path)), prompted ? "local" : "old");
+}
+// Oversized local units cannot be backed up; they still require a confirmation before being overwritten.
+{
+    const big = ".obsidian/snippets/big.css", small = ".obsidian/snippets/small.css";
+    const limit = 8;
+    async function oversizedHarness(initial) {
+        const h = harness(initial);
+        const remotes = [];
+        for (const path of Object.keys(initial)) {
+            const name = path.split("/").at(-1);
+            remotes.push(await h.remote(`snippets/${name}`, "snippets", { [name]: "new" }));
+        }
+        const rows = await h.rows(remotes);
+        h.client.unitMaxSize = limit;
+        return { h, rows, remotes };
+    }
+    const commits = h => h.calls.filter(([action]) => action === "SysUnitCommit").map(([, data]) => data);
+    const confirms = h => h.calls.filter(([action]) => action === "confirm").map(([, plan]) => plan);
+
+    // Single, non-batch, non-delete download: one confirmation, cancel writes nothing, continue overwrites without a backup.
+    for (const choice of ["cancel", "continue", "backup"]) {
+        const { h, rows } = await oversizedHarness({ [big]: "far too large" });
+        h.setChoice(choice);
+        await h.ops.execute(1, rows, "download");
+        assert.equal(confirms(h).length, 1);
+        assert.deepEqual(confirms(h)[0].backup, []);
+        assert.deepEqual(confirms(h)[0].oversized, ["snippets/big.css"]);
+        assert.equal(confirms(h)[0].unitMaxSize, limit);
+        assert.equal(commits(h).length, 0);
+        assert.equal(decode(h.disk.get(big)), choice === "cancel" ? "far too large" : "new");
+    }
+    // Batch with one oversized unit: only the other unit is backed up and both are downloaded.
+    for (const choice of ["cancel", "backup"]) {
+        const { h, rows } = await oversizedHarness({ [big]: "far too large", [small]: "tiny" });
+        h.setChoice(choice);
+        await h.ops.execute(1, rows, "download", { batch: true });
+        assert.equal(confirms(h).length, 1);
+        assert.deepEqual(confirms(h)[0].backup, ["snippets/small.css"]);
+        assert.deepEqual(confirms(h)[0].oversized, ["snippets/big.css"]);
+        assert.deepEqual(commits(h).map(c => [c.event, c.unit_key]), choice === "cancel" ? [] : [["backup", "snippets/small.css"]]);
+        assert.equal(decode(h.disk.get(big)), choice === "cancel" ? "far too large" : "new");
+        assert.equal(decode(h.disk.get(small)), choice === "cancel" ? "tiny" : "new");
+    }
+    // Restoring over an oversized local unit follows the same rule.
+    {
+        const { h, rows, remotes } = await oversizedHarness({ [big]: "far too large" });
+        h.setChoice("cancel");
+        await h.ops.execute(1, rows, "download", { versionId: remotes[0].current_version_id });
+        assert.equal(confirms(h).length, 1);
+        assert.deepEqual(confirms(h)[0].oversized, ["snippets/big.css"]);
+        assert.ok(confirms(h)[0].restore);
+        assert.equal(h.changes.length, 0);
+    }
+    // A unit exactly at the limit can still be backed up.
+    {
+        const { h, rows } = await oversizedHarness({ [big]: "12345678" });
+        h.setChoice("backup");
+        await h.ops.execute(1, rows, "download");
+        assert.deepEqual(confirms(h)[0].backup, ["snippets/big.css"]);
+        assert.deepEqual(confirms(h)[0].oversized, []);
+        assert.deepEqual(commits(h).map(c => c.event), ["backup"]);
+        assert.equal(decode(h.disk.get(big)), "new");
+    }
+    // Read-only mode never writes to the server, even when part of the batch could be backed up.
+    {
+        const { h, rows } = await oversizedHarness({ [big]: "far too large", [small]: "tiny" });
+        h.setReadOnly(true); h.setChoice("continue");
+        await h.ops.execute(1, rows, "download", { batch: true });
+        assert.equal(confirms(h)[0].readOnly, true);
+        assert.ok(h.calls.every(([a]) => !["SysUnitPrepare", "SysUnitCommit"].includes(a)));
+        assert.equal(decode(h.disk.get(big)), "new"); assert.equal(decode(h.disk.get(small)), "new");
+    }
+}
+console.log("System operations: oversized units are confirmed and excluded from backup");
