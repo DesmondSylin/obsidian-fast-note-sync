@@ -13,10 +13,10 @@ if (args.length > 1 || !target || customTag(target) !== target || customTag(curr
     Object.hasOwn(history, target) || compareCustom(target, current) !== 1) {
     throw Error("Expected a newer custom tag and consistent version files");
 }
-const [base, revision] = current.split("-dv-");
+const [base] = current.split("-dv-");
 const [nextBase, nextRevision] = target.split("-dv-");
-if (BigInt(nextRevision) !== (base === nextBase ? BigInt(revision) + 1n : 1n)) {
-    throw Error("Increment the revision by one or start a new base at 1");
+if (base !== nextBase && nextRevision !== "1") {
+    throw Error("Start a new base at revision 1");
 }
 manifest.version = pkg.version = target;
 history[target] = manifest.minAppVersion;

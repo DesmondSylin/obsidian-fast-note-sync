@@ -10,11 +10,11 @@ const manifest = read("manifest.json");
 const history = read("versions.json");
 const previous = Object.keys(history).filter(v => customTag(v) && v !== tag)
     .sort((a,b) => compareCustom(b,a))[0] ?? "2.4.0-dv-1";
-const [base, revision] = previous.split("-dv-");
+const [base] = previous.split("-dv-");
 if (!tag || tag !== customTag(tag) || manifest.id !== "fast-note-sync" || manifest.version !== tag ||
     read("package.json").version !== tag || manifest.minAppVersion !== "1.8.7" || history[tag] !== manifest.minAppVersion ||
     compareCustom(tag,previous) !== 1 || (previous === "2.4.0-dv-1" && tag !== "2.4.0-dv-2") ||
-    (tag.startsWith(base+"-dv-") ? tag !== base+"-dv-"+(BigInt(revision)+1n) : !tag.endsWith("-dv-1"))) {
+    (!tag.startsWith(base+"-dv-") && !tag.endsWith("-dv-1"))) {
     throw Error("Invalid release tag, revision or version files");
 }
 

@@ -11,8 +11,9 @@ const history = {"2.4.0":"1.8.7","0.6.0":"1.4.5"};
 try {
     [{id:"fast-note-sync",version:"2.4.0-dv-1",minAppVersion:"1.8.7"},{version:"2.4.0"},history]
         .forEach((data,i)=>writeFileSync(join(cwd,names[i]),JSON.stringify(data)));
-    for (const target of ["2.4.0-dv-2","2.4.0-dv-3","2.5.0-dv-1"]) {
-        for (const bad of ["v"+target,"dv-2","patch","2.4.0-dv-0","2.4.0-dv-05","2.4.0-dv-9","2.6.0-dv-2","2.3.0-dv-1"]) {
+    // Revisions within one base only have to increase (dv-5 skips dv-4); a new base starts at 1.
+    for (const target of ["2.4.0-dv-2","2.4.0-dv-3","2.4.0-dv-5","2.5.0-dv-1"]) {
+        for (const bad of ["v"+target,"dv-2","patch","2.4.0-dv-0","2.4.0-dv-05","2.4.0-dv-1","2.6.0-dv-2","2.3.0-dv-1"]) {
             const before = names.map(read);
             assert.notEqual(spawnSync(process.execPath,[resolve("scripts/update-version.js"),bad],{cwd}).status,0,bad);
             assert.deepEqual(names.map(read),before);

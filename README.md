@@ -14,7 +14,7 @@
 
 ## 維護者發布
 
-使用 Node 24.21.0、pnpm 11.1.2。在整合上游後以 `pnpm ver 2.4.0-dv-3` 指定下一版，同基底加一，新基底從 1 開始。首次新格式為 2.4.0-dv-2，保留舊 dv-1 Tag。提交 manifest.json、package.json、versions.json 與對應程式碼。
+使用 Node 24.21.0、pnpm 11.1.2。在整合上游後以 `pnpm ver 2.4.0-dv-3` 指定下一版（換成該次版號）。同基底的修訂號遞增即可、允許跳號，新基底從 1 開始。首次新格式為 2.4.0-dv-2，保留舊 dv-1 Tag。提交 manifest.json、package.json、versions.json 與對應程式碼。
 
 在乾淨 checkout 執行 `node scripts/custom-release.mjs build 2.4.0-dv-2 dist-release`（換成該次版號，輸出目錄須不存在）。腳本會核對版本、以 frozen lockfile 安裝、回歸測試、建置並產生三檔及 `fast-note-sync-v2.4.0-dv-2.zip`。以 `node tests/custom-release.test.mjs` 離線模擬發布。
 
