@@ -685,7 +685,7 @@ export class MenuManager {
           .onClick(onPluginVersionClick);
 
         if (pluginNew) {
-          const ariaLabel = $("ui.status.new_version", { version: this.plugin.localStorageManager.getMetadata("pluginVersionNewName") || "" });
+          const ariaLabel = $("ui.status.new_version", { version: this.plugin.versionManager.getVersionData().plugin.latest });
           (item as unknown as MenuItemWithDom).dom.setAttribute("aria-label", ariaLabel);
 
           const titleEl = (item as unknown as MenuItemWithInternal).titleEl;

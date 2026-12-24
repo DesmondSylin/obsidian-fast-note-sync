@@ -1,0 +1,356 @@
+{
+  "schema_version": 1,
+  "files": [
+    {
+      "id": "bom",
+      "rel_path": "a.json",
+      "bytes_hex": "efbbbf7b7d0a",
+      "blob_hash": "ec2f00596f643c3181e6f3c6bfb64bb07cf8994f019df013681c886bee0d8b6a",
+      "norm_hash": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+    },
+    {
+      "id": "crlf",
+      "rel_path": "a.css",
+      "bytes_hex": "610d0a620d0a",
+      "blob_hash": "58055bdcc73787eb88c78d36f0b4939e9c5dc1c3ad17e25cc85a6833cf1a0cab",
+      "norm_hash": "911169ddaaf146aff539f58c26c489af3b892dff0fe283c1c264c65ae5aa59a2"
+    },
+    {
+      "id": "cr",
+      "rel_path": "a.js",
+      "bytes_hex": "610d620d",
+      "blob_hash": "95214dcabd7c592744f2ed461262a22b05fc1b2fd6f332bc83d0acf23193f15b",
+      "norm_hash": "911169ddaaf146aff539f58c26c489af3b892dff0fe283c1c264c65ae5aa59a2"
+    },
+    {
+      "id": "mixed",
+      "rel_path": "a.md",
+      "bytes_hex": "610d0a620d630a",
+      "blob_hash": "7a481f8dd64383e5c6d7c7dd12a88d3594eed36da128736ebf4ffecb48f06cac",
+      "norm_hash": "880553fca8fcea94e325ee2cfb48e5a985cc797f39a14cc6d3cedecfeb2ae4d2"
+    },
+    {
+      "id": "shared-text",
+      "rel_path": "a.txt",
+      "bytes_hex": "efbbbf610d0a620d",
+      "blob_hash": "c6a53d9a5c65b11fc05bdf11d0729d91c05e13f32c54a4b97377c6620a99aa00",
+      "norm_hash": "911169ddaaf146aff539f58c26c489af3b892dff0fe283c1c264c65ae5aa59a2"
+    },
+    {
+      "id": "shared-binary",
+      "rel_path": "a.bin",
+      "bytes_hex": "efbbbf610d0a620d",
+      "blob_hash": "c6a53d9a5c65b11fc05bdf11d0729d91c05e13f32c54a4b97377c6620a99aa00",
+      "norm_hash": "c6a53d9a5c65b11fc05bdf11d0729d91c05e13f32c54a4b97377c6620a99aa00"
+    },
+    {
+      "id": "binary",
+      "rel_path": "engine.wasm",
+      "bytes_hex": "00ff0d0a80",
+      "blob_hash": "672098eecaca353d3dee05da38b00e81d3dede461ea74c33d9d3cea60ae9a500",
+      "norm_hash": "672098eecaca353d3dee05da38b00e81d3dede461ea74c33d9d3cea60ae9a500"
+    },
+    {
+      "id": "empty",
+      "rel_path": "empty.txt",
+      "bytes_hex": "",
+      "blob_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "norm_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "units": [
+    {
+      "files": [
+        {
+          "rel_path": "z.txt",
+          "norm_hash": "ca3d163bab055381827226140568f3bef7eaac187cebd76878e0b63e9e442356"
+        },
+        {
+          "rel_path": "a.txt",
+          "norm_hash": "911169ddaaf146aff539f58c26c489af3b892dff0fe283c1c264c65ae5aa59a2"
+        },
+        {
+          "rel_path": "中文.txt",
+          "norm_hash": "911169ddaaf146aff539f58c26c489af3b892dff0fe283c1c264c65ae5aa59a2"
+        },
+        {
+          "rel_path": "Z.txt",
+          "norm_hash": "880553fca8fcea94e325ee2cfb48e5a985cc797f39a14cc6d3cedecfeb2ae4d2"
+        }
+      ],
+      "unit_hash": "ed088886187d779be1753cb5b3a026e1daba10db0064d4ebfa4ada9c79ed7749"
+    },
+    {
+      "files": [],
+      "unit_hash": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "classification": [
+    {
+      "path": ".obsidian/app.json",
+      "config_dir": ".obsidian",
+      "category": "system",
+      "unit_key": "root/app.json"
+    },
+    {
+      "path": ".obsidian/appearance.json",
+      "config_dir": ".obsidian",
+      "category": "system",
+      "unit_key": "root/appearance.json"
+    },
+    {
+      "path": ".obsidian/community-plugins.json",
+      "config_dir": ".obsidian",
+      "category": "system",
+      "unit_key": "root/community-plugins.json"
+    },
+    {
+      "path": ".obsidian/hotkeys.json",
+      "config_dir": ".obsidian",
+      "category": "system",
+      "unit_key": "root/hotkeys.json"
+    },
+    {
+      "path": ".obsidian/core-plugins.json",
+      "config_dir": ".obsidian",
+      "category": "system",
+      "unit_key": "root/core-plugins.json"
+    },
+    {
+      "path": ".obsidian/types.json",
+      "config_dir": ".obsidian",
+      "category": "system",
+      "unit_key": "root/types.json"
+    },
+    {
+      "path": ".obsidian/graph.json",
+      "config_dir": ".obsidian",
+      "category": "core",
+      "unit_key": "root/graph.json"
+    },
+    {
+      "path": ".obsidian/workspace-custom.json",
+      "config_dir": ".obsidian",
+      "category": "core",
+      "unit_key": "root/workspace-custom.json"
+    },
+    {
+      "path": ".obsidian/workspace.json",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/workspace-mobile.json",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/notes.txt",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/plugins/foo/main.js",
+      "config_dir": ".obsidian",
+      "category": "plugins",
+      "unit_key": "plugins/foo#program"
+    },
+    {
+      "path": ".obsidian/plugins/fast-note-sync/main.js",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/plugins/foo/manifest.json",
+      "config_dir": ".obsidian",
+      "category": "plugins",
+      "unit_key": "plugins/foo#program"
+    },
+    {
+      "path": ".obsidian/plugins/fast-note-sync/manifest.json",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/plugins/foo/styles.css",
+      "config_dir": ".obsidian",
+      "category": "plugins",
+      "unit_key": "plugins/foo#program"
+    },
+    {
+      "path": ".obsidian/plugins/fast-note-sync/styles.css",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/plugins/foo/data.json",
+      "config_dir": ".obsidian",
+      "category": "plugins",
+      "unit_key": "plugins/foo#data"
+    },
+    {
+      "path": ".obsidian/plugins/fast-note-sync/data.json",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/plugins/foo/nested/main.js",
+      "config_dir": ".obsidian",
+      "category": "plugins",
+      "unit_key": "plugins/foo#data"
+    },
+    {
+      "path": ".obsidian/plugins/fast-note-sync/nested/main.js",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/plugins/foo/nested/engine.wasm",
+      "config_dir": ".obsidian",
+      "category": "plugins",
+      "unit_key": "plugins/foo#data"
+    },
+    {
+      "path": ".obsidian/plugins/fast-note-sync/nested/engine.wasm",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".obsidian/themes/Foo/fonts/a.woff2",
+      "config_dir": ".obsidian",
+      "category": "themes",
+      "unit_key": "themes/Foo"
+    },
+    {
+      "path": ".obsidian/snippets/a.css",
+      "config_dir": ".obsidian",
+      "category": "snippets",
+      "unit_key": "snippets/a.css"
+    },
+    {
+      "path": ".obsidian/snippets/a.txt",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null
+    },
+    {
+      "path": ".scripts/a.txt",
+      "config_dir": ".obsidian",
+      "category": "other",
+      "unit_key": "other/.scripts",
+      "other_dir": ".scripts"
+    },
+    {
+      "path": ".tools/scripts/a.txt",
+      "config_dir": ".obsidian",
+      "category": "other",
+      "unit_key": "other/.tools/scripts",
+      "other_dir": ".tools/scripts"
+    },
+    {
+      "path": "tools/.hidden/a.txt",
+      "config_dir": ".obsidian",
+      "category": "other",
+      "unit_key": "other/tools/.hidden",
+      "other_dir": "tools/.hidden"
+    },
+    {
+      "path": "Templates/a.txt",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null,
+      "other_dir": "Templates"
+    },
+    {
+      "path": ".obsidian/a.txt",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null,
+      "other_dir": ".obsidian"
+    },
+    {
+      "path": ".obsidian/plugins/a.txt",
+      "config_dir": ".obsidian",
+      "category": null,
+      "unit_key": null,
+      "other_dir": ".obsidian/plugins"
+    },
+    {
+      "path": ".custom/app.json",
+      "config_dir": ".custom",
+      "category": "system",
+      "unit_key": "root/app.json"
+    }
+  ],
+  "invalid_paths": [
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "/a.txt"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "../a.txt"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "nested/../a.txt"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "a\\b.txt"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "a//b.txt"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "a/ /b.txt"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "a\u0000b.txt"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "C:/a.txt"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#program",
+      "rel_path": "data.json"
+    },
+    {
+      "category": "plugins",
+      "unit_key": "plugins/foo#data",
+      "rel_path": "main.js"
+    },
+    {
+      "category": "snippets",
+      "unit_key": "snippets/a.css",
+      "rel_path": "b.css"
+    },
+    {
+      "category": "system",
+      "unit_key": "root/app.json",
+      "rel_path": "appearance.json"
+    }
+  ]
+}

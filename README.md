@@ -1,3 +1,29 @@
+# DesmondSylin 客製版
+
+客製版只使用 [DesmondSylin 的 GitHub Releases](https://github.com/DesmondSylin/obsidian-fast-note-sync/releases)。下方上游文件的下載連結、社群商店與 CNB 安裝方式都可能換成官方程式。兩版共用 `fast-note-sync` ID，請略過 Obsidian 社群外掛的單項更新與「全部更新」。2026-12-24 在 Windows 的隔離 profile，以 Obsidian 1.15.1 和客製 2.4.0-dv-2 連真實網路，點選「社群外掛程式 → 檢查更新」後依序看到「正在檢查更新…」與「尚無更新的外掛程式。」。當次沒有可按的更新按鈕，未執行覆蓋。日後官方版號較高時仍可能出現更新，請勿透過社群商店重新安裝此 ID。
+
+## 首次從 2.4.0-dv-1 升級
+
+1. 等待同步結束，記下帳號、裝置、同步狀態與啟用狀態。停用外掛並關閉 Obsidian，把原本的 `<configDir>/plugins/fast-note-sync/` 完整備份到 vault 外。預設 configDir 是 `.obsidian`。
+2. 待正式 [2.4.0-dv-2 Release](https://github.com/DesmondSylin/obsidian-fast-note-sync/releases/tag/2.4.0-dv-2) 公開後，下載同一版的 `main.js`、`manifest.json`、`styles.css`。確認 ID、版號與 Obsidian ≥ 1.8.7。只在原目錄替換這三檔，保留 data.json、鏡像、裝置與同步資料。舊版內建按鈕可能連到官方來源，首次請手動安裝。
+3. 重開並重新啟用，核對「關於」顯示 2.4.0-dv-2、帳號和設定仍在。以一筆測試修改核對增量同步，無需重設進度。若失敗，關閉程式後還原外部備份的三檔及先前的啟用狀態。
+
+後續請用「關於」的更新按鈕，或在除錯工具指定較新完整 Tag（如 `2.4.0-dv-3`）。確認後只從客製 GitHub 正式版安裝。支援文件的來源設定不影響更新。
+
+若自動復原失敗或中途斷電，先停用並關閉程式，保留現場副本。檢查提示位置 `<configDir>/plugins/fast-note-sync/update-backup/<原版本>/` 的三個程式檔與 state.json。若備份不完整，改用已驗證的外部備份。將原三檔複製回外掛目錄，依 state.json 的 enabled 恢復啟用狀態。重開確認版本、資料與同步正常後才移除該版備份目錄。未處理的備份會阻止重試。
+
+## 維護者發布
+
+使用 Node 24.21.0、pnpm 11.1.2。在整合上游後以 `pnpm ver 2.4.0-dv-3` 指定下一版，同基底加一，新基底從 1 開始。首次新格式為 2.4.0-dv-2，保留舊 dv-1 Tag。提交 manifest.json、package.json、versions.json 與對應程式碼。
+
+在乾淨 checkout 執行 `node scripts/custom-release.mjs build 2.4.0-dv-2 dist-release`（換成該次版號，輸出目錄須不存在）。腳本會核對版本、以 frozen lockfile 安裝、回歸測試、建置並產生三檔及 `fast-note-sync-v2.4.0-dv-2.zip`。以 `node tests/custom-release.test.mjs` 離線模擬發布。
+
+取得發布授權後，推送受測提交，使用 `git tag 2.4.0-dv-2 <受測提交SHA>` 與 `git push origin refs/tags/2.4.0-dv-2`。客製 workflow 從 Tag 提交重建，核對草稿四項資產後才公開。核對 Actions、Tag 目標、正式版狀態及下載檔案雜湊。已有草稿時先人工清查，已公開版本請遞增版號，不移動 Tag 或覆寫資產。
+
+---
+
+## 上游文件
+
 [简体中文](https://github.com/haierkeys/obsidian-fast-note-sync/blob/master/docs/README.zh-CN.md) / [English](https://github.com/haierkeys/obsidian-fast-note-sync/blob/master/README.md) / [日本語](https://github.com/haierkeys/obsidian-fast-note-sync/blob/master/docs/README.ja.md) / [한국어](https://github.com/haierkeys/obsidian-fast-note-sync/blob/master/docs/README.ko.md) / [繁體中文](https://github.com/haierkeys/obsidian-fast-note-sync/blob/master/docs/README.zh-TW.md)
 
 If you have any questions, please create a new [issue](https://github.com/haierkeys/obsidian-fast-note-sync/issues/new), or join the Telegram group for help: [https://t.me/obsidian_users](https://t.me/obsidian_users)

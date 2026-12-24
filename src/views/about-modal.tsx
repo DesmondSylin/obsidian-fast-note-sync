@@ -1,8 +1,10 @@
+import { compareCustom } from "../lib/plugin_version";
 import { App, Modal, MarkdownRenderer, Component } from "obsidian";
 import { createRoot, Root } from "react-dom/client";
 import * as React from "react";
 
 import type FastSync from "../main";
+import type { AppWithInternal } from "../lib/utils/types";
 import { dumpError } from "../lib/utils/helpers";
 import { showSyncNotice } from "../lib/utils/helpers";
 import { $ } from "../i18n/lang";
@@ -44,7 +46,9 @@ const AboutView = ({ plugin, type, closeModal }: { plugin: FastSync; type: 'plug
     const [isUpgrading, setIsUpgrading] = React.useState(false);
     const [upgradeStatus, setUpgradeStatus] = React.useState("");
 
-    const versionData = React.useMemo(() => plugin.versionManager.getVersionData(), [plugin]);
+    const [, refresh] = React.useReducer((n: number) => n + 1, 0);
+    React.useEffect(() => plugin.versionManager.subscribe(refresh), [plugin]);
+    const versionData = plugin.versionManager.getVersionData();
     const { plugin: pluginInfo, server: serverInfo } = versionData;
 
     const pluginCurrent = pluginInfo.current;
@@ -104,14 +108,17 @@ const AboutView = ({ plugin, type, closeModal }: { plugin: FastSync; type: 'plug
     const handlePluginUpgrade = async () => {
         setIsUpgrading(true);
         try {
-            await plugin.versionManager.upgradePlugin((status) => {
+            const installed = await plugin.versionManager.upgradePlugin((status) => {
                 if (isMounted.current) setUpgradeStatus(status);
             }, abortControllerRef.current?.signal);
 
-            if (isMounted.current) {
+            if (installed && isMounted.current) {
                 closeModal();
             }
         } catch (e) {
+            // Recovery can replace this view's plugin instance and its version subscription.
+            const active = (plugin.app as AppWithInternal).plugins?.plugins[plugin.manifest.id];
+            if (active !== plugin && isMounted.current) closeModal();
             dumpError("Upgrade plugin error:", e);
             showSyncNotice($("ui.version.upgrade_fail") + ": " + (e instanceof Error ? e.message : String(e)));
         } finally {
@@ -287,6 +294,7 @@ const VersionItem = ({
                         
                         // 版本对比降序排序函数 (Version comparison descending sort function)
                         const compareVersions = (v1: string, v2: string) => {
+                            if (isPlugin) return compareCustom(v2, v1) ?? 0;
                             const parts1 = cleanVer(v1).split('.').map(Number);
                             const parts2 = cleanVer(v2).split('.').map(Number);
                             for (let i = 0; i < Math.max(parts1.length, parts2.length); i++) {

@@ -1,0 +1,50 @@
+name: Custom plugin release
+on:
+  push:
+    tags:
+      - '[0-9]+.[0-9]+.[0-9]+-dv-[0-9]+'
+permissions:
+  contents: read
+concurrency:
+  group: custom-release-${{ github.ref }}
+jobs:
+  build:
+    if: github.repository == 'DesmondSylin/obsidian-fast-note-sync' && github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.21.0
+          package-manager-cache: false
+      - uses: pnpm/action-setup@v4
+      - run: node scripts/custom-release.mjs build "$GITHUB_REF_NAME" dist-release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: plugin
+          path: dist-release/
+          if-no-files-found: error
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24.21.0
+          package-manager-cache: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: plugin
+          path: dist-release
+      - run: node scripts/custom-release.mjs publish "$GITHUB_REF_NAME" dist-release
+        env:
+          GH_TOKEN: ${{ github.token }}

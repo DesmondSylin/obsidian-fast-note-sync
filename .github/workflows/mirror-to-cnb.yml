@@ -17,7 +17,7 @@ jobs:
   mirror:
     name: Mirror to CNB.cool
     runs-on: ubuntu-latest
-    if: github.actor == 'haierkeys'
+    if: github.repository == 'haierkeys/obsidian-fast-note-sync' && github.actor == 'haierkeys'
 
     steps:
       - name: Checkout repository

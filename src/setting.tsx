@@ -1,11 +1,10 @@
 import { Notice } from "obsidian";
 import { openSystemSync } from "./views/system-sync-view";
 import { validOtherDir, overlappingRoots } from "./lib/system_sync/scanner";
-import { App, PluginSettingTab, Setting, Platform, SearchComponent, MarkdownRenderer, Component, requestUrl, Modal, setIcon } from "obsidian";
+import { App, PluginSettingTab, Setting, Platform, SearchComponent, MarkdownRenderer, Component, Modal, setIcon } from "obsidian";
 import { createRoot, Root } from "react-dom/client";
-import { unzipSync } from "fflate";
 
-import { parseRules, SyncRule, getPluginDir, debounce, showSyncNotice, dump, dumpError } from "./lib/utils/helpers";
+import { parseRules, SyncRule, getPluginDir, debounce, showSyncNotice } from "./lib/utils/helpers";
 import { resetSettingSyncTime, rebuildAllHashes, clearAllHashes } from "./lib/sync/operator";
 import { SettingsView, SupportView } from "./views/settings-view";
 import { RuleEditorModal } from "./views/rule-editor-modal";
@@ -13,7 +12,6 @@ import { PathSuggestOptions } from "./views/path-suggest";
 import { DebugLogModal } from "./views/debug-log-modal";
 import { ConfirmModal } from "./views/confirm-modal";
 import { ShareManageModal } from "./views/share-manage-modal";
-import { AppWithInternal } from "./lib/utils/types";
 import { RuleEditor } from "./views/rule-editor";
 import { $ } from "./i18n/lang";
 import FastSync from "./main";
@@ -788,7 +786,7 @@ export class SettingTab extends PluginSettingTab {
           this.app,
           $("setting.debug.version_install_title") || "指定版本安装",
           $("setting.debug.version_install_desc") || "直接绕开远端服务下载并覆盖安装指定版本的插件。",
-          "例如: 2.0.12",
+          "2.4.0-dv-3",
           (val) => {
             void this.startVersionInstall(val, installButton)
           }
@@ -941,159 +939,16 @@ export class SettingTab extends PluginSettingTab {
    * Download, unzip and overwrite install a specific version of the plugin, and safely hot-reload the plugin upon completion
    */
   private async startVersionInstall(inputVersion: string, btn: HTMLButtonElement) {
-    dump("[fast-note-sync] startVersionInstall called with input:", inputVersion);
-    let latest = inputVersion.trim();
-    if (!latest) {
-      showSyncNotice($("setting.debug.version_install_empty") || "请输入要安装的版本号");
-      dump("[fast-note-sync] version input is empty");
-      return;
+    const original = btn.textContent;
+    btn.disabled = true;
+    try {
+      await this.plugin.versionManager.upgradePlugin(status => { btn.textContent = status; }, undefined, inputVersion.trim());
+    } catch (error) {
+      showSyncNotice($("setting.debug.version_install_fail") + " " + String(error), 15000);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = original;
     }
-
-    // 1. 剥离可能存在的 'v' 或 'V' 前缀 / Strip possible 'v' or 'V' prefix
-    if (latest.startsWith("v") || latest.startsWith("V")) {
-      latest = latest.substring(1);
-    }
-    dump("[fast-note-sync] sanitized version input:", latest);
-
-    // 2. 严格的 x.x.x 格式正则表达式校验 / Strict regex validation for x.x.x format
-    const versionRegex = /^\d+\.\d+\.\d+$/;
-    if (!versionRegex.test(latest)) {
-      showSyncNotice($("setting.debug.version_install_invalid") || "版本号格式错误，必须为 x.x.x 格式（例如: 2.0.12）");
-      dump("[fast-note-sync] version format check failed:", latest);
-      return;
-    }
-
-    const tag = "v" + latest;
-    const confirmMsg = ($("setting.debug.version_install_confirm") || "确认要从更新源下载并覆盖安装版本为 ${version} 的插件吗？").replace("${version}", tag);
-
-    dump("[fast-note-sync] opening ConfirmModal for tag:", tag);
-    new ConfirmModal(
-      this.app,
-      $("ui.title.notice"),
-      confirmMsg,
-      () => {
-        void (async () => {
-          dump("[fast-note-sync] ConfirmModal confirmed. Disabling button...");
-
-          btn.disabled = true;
-          const originalText = btn.textContent || "";
-          dump("[fast-note-sync] original button text:", originalText);
-          btn.textContent = $("setting.debug.version_installing") || "正在安装...";
-
-          try {
-            const source = this.plugin.settings.updateSource || "github";
-            const zipFileName = `fast-note-sync-v${latest}.zip`;
-            const pluginDir = getPluginDir(this.plugin);
-
-            let url = "";
-            if (source === "github") {
-              url = `https://github.com/haierkeys/obsidian-fast-note-sync/releases/download/${latest}/${zipFileName}`;
-            } else {
-              // CNB 链接格式：releases/download/{version}/fast-note-sync-v{version}.zip
-              url = `https://cnb.cool/haierkeys/obsidian-fast-note-sync/-/releases/download/${latest}/${zipFileName}`;
-            }
-
-            dump(`[fast-note-sync] preparing download. Source: ${source}, Tag: ${tag}, Zip: ${zipFileName}, Dir: ${pluginDir}, URL: ${url}`);
-            showSyncNotice($("ui.version.downloading_file", { file: zipFileName }) || `正在下载 ${zipFileName}...`);
-
-            // 3. 跨域下载 Zip 包 / Download zip with requestUrl to bypass CORS and gain speed
-            dump("[fast-note-sync] initiating requestUrl request to:", url);
-            const response = await requestUrl({
-              url: url,
-              method: "GET",
-            });
-
-            dump("[fast-note-sync] requestUrl returned. status:", response.status);
-            if (response.status !== 200) {
-              throw new Error(`Failed to download ${zipFileName}: ${response.status}`);
-            }
-
-            showSyncNotice("下载成功，正在解密与提取文件...");
-            const arrayBuffer = response.arrayBuffer;
-            dump("[fast-note-sync] arrayBuffer loaded. size in bytes:", arrayBuffer.byteLength);
-
-            dump("[fast-note-sync] unzipping file contents with fflate...");
-            const unzipped: Record<string, Uint8Array> = unzipSync(new Uint8Array(arrayBuffer));
-            dump("[fast-note-sync] unzip completed. Total items in zip:", Object.keys(unzipped).length);
-
-            // 4. 自动检测根目录前缀（寻找 manifest.json 所在位置） / Automatically detect root prefix in zip
-            let rootPrefix = "";
-            const fileNames = Object.keys(unzipped);
-            const manifestFile = fileNames.find((f) => f.endsWith("manifest.json"));
-            if (manifestFile) {
-              rootPrefix = manifestFile.replace("manifest.json", "");
-            }
-            dump("[fast-note-sync] zip root prefix detected:", rootPrefix || "(none)");
-
-            const files = Object.entries(unzipped).filter(([name]) => !name.endsWith("/") && name.startsWith(rootPrefix));
-            dump("[fast-note-sync] total files filtered to extract:", files.length);
-
-            // 5. 递归解压并覆盖写入 / Extract and overwrite recursively
-            let count = 0;
-            for (const [realFilename, content] of files) {
-              const relativeFilename = realFilename.substring(rootPrefix.length);
-              if (!relativeFilename) continue;
-
-              const path = `${pluginDir}/${relativeFilename}`;
-              dump(`[fast-note-sync] extracting file [${++count}/${files.length}]: ${relativeFilename} -> ${path}`);
-
-              // 确保父目录存在 / Ensure parent directory exists
-              const pathParts = relativeFilename.split("/");
-              if (pathParts.length > 1) {
-                let currentPath = pluginDir;
-                for (let i = 0; i < pathParts.length - 1; i++) {
-                  currentPath += `/${pathParts[i]}`;
-                  if (!(await this.plugin.app.vault.adapter.exists(currentPath))) {
-                    dump(`[fast-note-sync] creating directory: ${currentPath}`);
-                    await this.plugin.app.vault.adapter.mkdir(currentPath);
-                  }
-                }
-              }
-
-              dump(`[fast-note-sync] writing binary data to: ${path}`);
-              await this.plugin.app.vault.adapter.writeBinary(path, content.buffer as ArrayBuffer);
-            }
-            dump("[fast-note-sync] all files successfully extracted and written to filesystem.");
-
-            // 6. 热重载插件 / Hot reload plugin
-            showSyncNotice($("setting.debug.version_installing_notice") || "正在安装指定版本插件...");
-            dump("[fast-note-sync] initiating plugin hot reload...");
-
-            const app = this.app as AppWithInternal;
-            const plugins = app.plugins;
-            if (!plugins) {
-              throw new Error("Cannot find plugin manager.");
-            }
-
-            const id = this.plugin.manifest.id;
-            dump("[fast-note-sync] target plugin ID to reload:", id);
-
-            await new Promise((resolve) => window.setTimeout(resolve, 500));
-
-            dump("[fast-note-sync] disabling plugin...");
-            await plugins.disablePlugin(id);
-            dump("[fast-note-sync] loading plugin manifests...");
-            await plugins.loadManifests();
-            dump("[fast-note-sync] enabling plugin...");
-            await plugins.enablePlugin(id);
-
-            dump("[fast-note-sync] hot reload finished successfully.");
-            showSyncNotice($("setting.debug.version_install_success") || "插件安装并重载成功", 10000);
-          } catch (e) {
-            const errorMsg = e instanceof Error ? e.message : String(e);
-            dumpError("[fast-note-sync] manual version install failed with error:", e);
-            showSyncNotice(($("setting.debug.version_install_fail") || "插件安装失败") + ": " + errorMsg);
-          } finally {
-            dump("[fast-note-sync] startVersionInstall execution completed. Restoring button state.");
-            btn.disabled = false;
-            btn.textContent = originalText || "开始安装";
-          }
-        })();
-      },
-      $("ui.button.confirm"),
-      $("ui.button.cancel"),
-      false,
-    ).open();
   }
 
   private renderDisplaySettings(set: HTMLElement) {

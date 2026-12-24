@@ -1,8 +1,6 @@
-import { requestUrl, normalizePath } from "obsidian";
-import { unzipSync } from "fflate";
-
-import { dump, getPluginDir, isVersionNew, showSyncNotice } from "./helpers";
-import { AppWithInternal } from "./types";
+import { customTag, compareCustom, customHistory, releaseRepo } from "../plugin_version";
+import { installPlugin } from "../plugin_install";
+import { isVersionNew, showSyncNotice } from "./helpers";
 import type FastSync from "../../main";
 import { $ } from "../../i18n/lang";
 
@@ -13,16 +11,42 @@ import { $ } from "../../i18n/lang";
 export class VersionManager {
     constructor(private plugin: FastSync) {
         // 在实例化时立即对版本进行校验与清洗，确保插件升级重载后红点能第一时间消除
+        this.clearPluginUpdate();
         this.validateAndRefreshTags();
     }
 
-    /**
-     * 判断插件是否有新版本 (直接与本地当前运行的版本做实时比对)
-     */
-    public isPluginNew(): boolean {
+    private endpoint?: string;
+    private listeners = new Set<() => void>();
+
+    public subscribe(listener: () => void) {
+        this.listeners.add(listener);
+        return () => { this.listeners.delete(listener); };
+    }
+
+    public clearPluginUpdate() {
+        this.endpoint = undefined;
+        this.saveCandidate({});
+    }
+
+    private saveCandidate(data: Record<string, unknown>) {
+        const store = this.plugin.localStorageManager;
         const current = this.plugin.manifest.version;
+        const latest = customTag(data.pluginVersionNewName as string);
+        const newer = data.pluginVersionIsNew === true && compareCustom(latest, current) === 1;
+        store.setMetadata("pluginVersionIsNew", newer);
+        store.setMetadata("pluginVersionNewName", newer ? latest : "");
+        store.setMetadata("pluginVersionNewLink", newer ? `https://github.com/${releaseRepo}/releases/tag/${latest}` : "");
+        store.setMetadata("pluginVersionNewChangelogContent", newer && typeof data.pluginVersionNewChangelogContent === "string" ? data.pluginVersionNewChangelogContent : "");
+        store.setMetadata("pluginVersionChangelogContent", "");
+        store.setMetadata("pluginVersionHistory", JSON.stringify(newer ? customHistory(current, latest, data.pluginVersionHistory) : []));
+        this.plugin.menuManager?.refreshUpgradeBadge();
+        this.listeners.forEach(listener => listener());
+    }
+
+    public isPluginNew(): boolean {
         const latest = this.plugin.localStorageManager.getMetadata("pluginVersionNewName") as string;
-        return !!(latest && isVersionNew(current, latest));
+        return this.endpoint !== undefined && this.endpoint === this.plugin.runWsApi &&
+            this.plugin.websocket.isConnected() && compareCustom(latest, this.plugin.manifest.version) === 1;
     }
 
     /**
@@ -46,19 +70,11 @@ export class VersionManager {
      */
     public validateAndRefreshTags(): void {
         const plugin = this.plugin;
-        const pluginCurrent = plugin.manifest.version;
-        const pluginLatest = plugin.localStorageManager.getMetadata("pluginVersionNewName") as string;
-        if (pluginLatest && !isVersionNew(pluginCurrent, pluginLatest)) {
-            plugin.localStorageManager.setMetadata("pluginVersionIsNew", false);
-        }
-
         const serverCurrent = plugin.localStorageManager.getMetadata("serverVersion") as string;
         const serverLatest = plugin.localStorageManager.getMetadata("serverVersionNewName") as string;
         if (serverCurrent && serverLatest && !isVersionNew(serverCurrent, serverLatest)) {
             plugin.localStorageManager.setMetadata("serverVersionIsNew", false);
         }
-
-        dump(pluginCurrent, pluginLatest, serverCurrent, serverLatest);
     }
 
     /**
@@ -76,15 +92,16 @@ export class VersionManager {
                 return [];
             }
         };
+        const active = this.isPluginNew();
         return {
             plugin: {
                 current: plugin.manifest.version,
-                latest: plugin.localStorageManager.getMetadata("pluginVersionNewName") as string,
-                isNew: this.isPluginNew(),
-                newChangelog: plugin.localStorageManager.getMetadata("pluginVersionNewChangelogContent") as string,
+                latest: active ? plugin.localStorageManager.getMetadata("pluginVersionNewName") as string : "",
+                isNew: active,
+                newChangelog: active ? plugin.localStorageManager.getMetadata("pluginVersionNewChangelogContent") as string : "",
                 currentChangelog: plugin.localStorageManager.getMetadata("pluginVersionChangelogContent") as string,
-                link: plugin.localStorageManager.getMetadata("pluginVersionNewLink") as string,
-                history: parseHistory("pluginVersionHistory") as { version: string; changelogContent: string }[],
+                link: active ? plugin.localStorageManager.getMetadata("pluginVersionNewLink") as string : "",
+                history: active ? parseHistory("pluginVersionHistory") as { version: string; changelogContent: string }[] : [],
             },
             server: {
                 current: plugin.localStorageManager.getMetadata("serverVersion") as string,
@@ -139,152 +156,17 @@ export class VersionManager {
             plugin.localStorageManager.setMetadata("serverVersionHistory", JSON.stringify(data.versionHistory || []));
         }
 
-        // 针对插件版本 (For plugin version)
-        const pluginCurrent = plugin.manifest.version;
-        const pluginLatest = data.pluginVersionNewName as string;
-        const pluginIsNew = (data.pluginVersionIsNew ?? plugin.localStorageManager.getMetadata("pluginVersionIsNew")) && isVersionNew(pluginCurrent, pluginLatest);
-        plugin.localStorageManager.setMetadata("pluginVersionIsNew", pluginIsNew);
-        plugin.localStorageManager.setMetadata("pluginVersionNewName", data.pluginVersionNewName ?? plugin.localStorageManager.getMetadata("pluginVersionNewName"));
-        plugin.localStorageManager.setMetadata("pluginVersionNewLink", data.pluginVersionNewLink ?? plugin.localStorageManager.getMetadata("pluginVersionNewLink"));
-        plugin.localStorageManager.setMetadata("pluginVersionNewChangelogContent", data.pluginVersionNewChangelogContent ?? plugin.localStorageManager.getMetadata("pluginVersionNewChangelogContent"));
-        plugin.localStorageManager.setMetadata("pluginVersionChangelogContent", data.pluginVersionChangelogContent ?? plugin.localStorageManager.getMetadata("pluginVersionChangelogContent"));
-        // 保存插件中间版本历史 (Save plugin intermediate version history)
-        if (data.pluginVersionHistory !== undefined) {
-            plugin.localStorageManager.setMetadata("pluginVersionHistory", JSON.stringify(data.pluginVersionHistory || []));
-        }
-
-        plugin.menuManager?.refreshUpgradeBadge();
+        this.endpoint = plugin.runWsApi;
+        this.saveCandidate(data);
     }
 
     /**
      * 执行插件升级核心逻辑 (下载、解压、文件写入、无缝热重载)
      */
-    public async upgradePlugin(onProgress: (status: string) => void, signal?: AbortSignal): Promise<void> {
-        const plugin = this.plugin;
-        onProgress($("ui.version.upgrading_plugin"));
-        dump("Starting plugin upgrade process in VersionManager...");
-
-        const latest = plugin.localStorageManager.getMetadata("pluginVersionNewName") as string;
-        if (!latest) {
-            throw new Error("Latest version information not found.");
-        }
-
-        // 限制只允许标准的语义化版本号格式，防范 tag 劫持
-        const versionRegex = /^v?\d+\.\d+\.\d+(-[a-zA-Z0-9.]+)?$/;
-        if (!versionRegex.test(latest)) {
-            throw new Error(`Invalid update version format: "${latest}". Upgrade aborted.`);
-        }
-
-        const source = plugin.settings.updateSource || 'github';
-        const tag = latest;
-
-        // 提取版本号部分：1.20.12-alpha -> 1.20.12
-        const versionPart = latest.split('-')[0];
-        const zipFileName = `fast-note-sync-v${versionPart}.zip`;
-
-        const baseUrl = source === 'github'
-            ? `https://github.com/haierkeys/obsidian-fast-note-sync/releases/download/${tag}`
-            : `https://cnb.cool/haierkeys/obsidian-fast-note-sync/-/releases/download/${tag}`;
-
-        const pluginDir = getPluginDir(plugin);
-        dump(`Upgrade info: source=${source}, tag=${tag}, zipName=${zipFileName}, dir=${pluginDir}`);
-
-        onProgress($("ui.version.downloading_file", { file: zipFileName }));
-        const url = `${baseUrl}/${zipFileName}`;
-        dump(`Downloading from: ${url}`);
-
-        if (signal?.aborted) throw new Error("Upgrade aborted.");
-
-        // 插件升级涉及跨域下载，必须使用 requestUrl 以规避 CORS 限制
-        const response = await requestUrl({
-            url: url,
-            method: 'GET',
-        });
-
-        if (signal?.aborted) throw new Error("Upgrade aborted.");
-
-        if (response.status !== 200) {
-            dump(`Download failed with status: ${response.status}`);
-            throw new Error(`Failed to download ${zipFileName}: ${response.status}`);
-        }
-
-        const arrayBuffer = response.arrayBuffer;
-        dump(`Download successful, size: ${arrayBuffer.byteLength} bytes`);
-
-        // Extract Zip
-        dump("Loading zip archive...");
-        const unzipped = unzipSync(new Uint8Array(arrayBuffer));
-        if (signal?.aborted) throw new Error("Upgrade aborted.");
-
-        // 自动检测根目录前缀（寻找 manifest.json 所在位置）
-        let rootPrefix = "";
-        const fileNames = Object.keys(unzipped);
-        const manifestFile = fileNames.find(f => f.endsWith("manifest.json"));
-        if (manifestFile) {
-            rootPrefix = manifestFile.replace("manifest.json", "");
-            if (rootPrefix) dump(`Detected root prefix in zip: "${rootPrefix}"`);
-        }
-
-        const files = Object.entries(unzipped).filter(([name]) => !name.endsWith('/') && name.startsWith(rootPrefix));
-        dump(`Zip file contains ${files.length} valid items`);
-
-        for (const [realFilename, content] of files) {
-            if (signal?.aborted) throw new Error("Upgrade aborted.");
-
-            // 剔除前缀获取相对路径
-            const relativeFilename = realFilename.substring(rootPrefix.length);
-            if (!relativeFilename) continue;
-
-            const path = `${pluginDir}/${relativeFilename}`;
-            
-            // Zip Slip 目录穿越安全校验
-            const normalizedPluginDir = normalizePath(pluginDir);
-            const normalizedTargetPath = normalizePath(path);
-            if (!normalizedTargetPath.startsWith(normalizedPluginDir + "/")) {
-                throw new Error(`Zip Slip path traversal attempt blocked: "${relativeFilename}"`);
-            }
-
-            dump(`Extracting file: ${realFilename} -> ${path}`);
-
-            // 递归确保父目录存在
-            const pathParts = relativeFilename.split('/');
-            if (pathParts.length > 1) {
-                let currentPath = pluginDir;
-                for (let i = 0; i < pathParts.length - 1; i++) {
-                    currentPath += `/${pathParts[i]}`;
-                    if (!(await plugin.app.vault.adapter.exists(currentPath))) {
-                        dump(`Creating directory: ${currentPath}`);
-                        await plugin.app.vault.adapter.mkdir(currentPath);
-                    }
-                }
-            }
-
-            const uint8ArrayContent = content as Uint8Array;
-            await plugin.app.vault.adapter.writeBinary(path, uint8ArrayContent.buffer as ArrayBuffer);
-        }
-
-        dump("Plugin upgrade completed successfully, starting hot reload...");
-        onProgress($("ui.version.reloading_plugin"));
-
-        const app = plugin.app as AppWithInternal;
-        const plugins = app.plugins;
-        if (!plugins) {
-            throw new Error($("ui.version.upgrade_plugin_fail"));
-        }
-
-        const id = plugin.manifest.id;
-
-        // 稍微延迟一下，确保 Notice 和状态更新能被识别
-        await new Promise(resolve => window.setTimeout(resolve, 500));
-
-        if (signal?.aborted) throw new Error("Upgrade aborted.");
-
-        // 执行热重载：禁用 -> 重新扫描 -> 启用
-        await plugins.disablePlugin(id);
-        await plugins.loadManifests();
-        await plugins.enablePlugin(id);
-
-        showSyncNotice($("ui.version.upgrade_plugin_success"), 10000);
+    public async upgradePlugin(onProgress: (status: string) => void, signal?: AbortSignal, specified?: string) {
+        const target = specified ?? this.getVersionData().plugin.latest;
+        return installPlugin(this.plugin, target, onProgress, signal,
+            () => specified !== undefined || this.getVersionData().plugin.latest === target);
     }
 
     /**

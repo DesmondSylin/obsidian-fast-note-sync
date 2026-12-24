@@ -130,8 +130,10 @@ export class WebSocketManager {
       send: (action, payload) => { void this.client.SendMessage(action, payload).catch(() => this.systemSync.disconnect()); },
       binary: (payload, prefix) => { void this.client.SendBinary(payload, prefix).then(status => { if (status !== "sent") this.systemSync.disconnect(); }).catch(() => this.systemSync.disconnect()); },
     }, () => this.plugin.settings.vault);
+    let endpoint: string;
     this.client = new WebSocketClient(this.plugin, {
       getWsUrl: (count) => {
+        endpoint = this.plugin.runWsApi;
         const client = CLIENT_TYPE;
         const clientName = encodeURIComponent(this.plugin.getClientName());
         const clientVersion = this.plugin.manifest.version || "";
@@ -166,10 +168,12 @@ export class WebSocketManager {
         return true;
       },
       onOpen: (client) => {
+        if (this.plugin.websocket === this) this.plugin.versionManager?.clearPluginUpdate();
         client.Send(WSAction.ClientReceiveAuth, this.plugin.settings.apiToken);
         dump("Service authorization");
       },
       onClose: (client, code, reason) => {
+        if (this.plugin.websocket === this) this.plugin.versionManager?.clearPluginUpdate();
         this.systemSync.disconnect();
         this.invalidateNoteSync();
         if (this.plugin.isSyncing) {
@@ -189,6 +193,7 @@ export class WebSocketManager {
         settleAllBatchSendSessionsOnClose();
       },
       onMessage: (client, action, data) => {
+        if (action === WSAction.ClientReceiveInfo && (client !== this.client || endpoint !== this.plugin.runWsApi)) return;
         this.handleStructuredMessage(action, data);
       },
       serializeMessage: (action, payload) => {
@@ -259,6 +264,7 @@ export class WebSocketManager {
 
   public unRegister(setUnregistered = false) {
     this.invalidateNoteSync();
+    if (this.plugin.websocket === this) this.plugin.versionManager?.clearPluginUpdate();
     this.client.unRegister(setUnregistered);
   }
   public isConnected(): boolean {
@@ -390,12 +396,11 @@ export class WebSocketManager {
     }
 
     if (msgAction === WSAction.ClientReceiveInfo) {
+      if (this.plugin.websocket !== this || !this.client.isConnected()) return;
       if (data.code <= 0 || data.code >= 300) {
-        return;
+        this.plugin.versionManager.clearPluginUpdate();
       } else {
-        if (data.data) {
-          this.plugin.versionManager.updateFromClientInfo(data.data);
-        }
+        this.plugin.versionManager.updateFromClientInfo(data.data ?? {});
       }
       return;
     }

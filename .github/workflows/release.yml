@@ -21,7 +21,7 @@ env:
 jobs:
   build:
     runs-on: ubuntu-latest
-    if: github.actor == 'haierkeys'
+    if: github.repository == 'haierkeys/obsidian-fast-note-sync' && github.actor == 'haierkeys'
 
     steps:
       - uses: actions/checkout@v6
