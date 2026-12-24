@@ -8,6 +8,8 @@ import { ConfirmModal } from "../views/confirm-modal";
 import { $ } from "../i18n/lang";
 
 const files = ["main.js", "styles.css", "manifest.json"];
+/** Fields read from the GitHub release response; each one is checked before use. */
+interface Release { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: { name: string; state: string }[] }
 const busy = new WeakSet<object>();
 
 export async function installPlugin(plugin: FastSync, input: string, progress: (message: string) => void,
@@ -31,9 +33,9 @@ export async function installPlugin(plugin: FastSync, input: string, progress: (
         progress($("setting.debug.version_installing"));
         const zip = `fast-note-sync-v${tag}.zip`;
         const response = await requestUrl({ url: `https://api.github.com/repos/${releaseRepo}/releases/tags/${tag}`, throw: false });
-        const release = response.status === 200 && response.json;
+        const release = response.status === 200 ? response.json as Release | null : null;
         if (release?.tag_name !== tag || release.draft !== false || release.prerelease !== false ||
-            !Array.isArray(release.assets) || !release.assets.some((a: {name: string; state: string}) => a.name === zip && a.state === "uploaded")) {
+            !Array.isArray(release.assets) || !release.assets.some(a => a.name === zip && a.state === "uploaded")) {
             throw Error("Custom release unavailable: " + tag);
         }
         check();
@@ -94,7 +96,7 @@ function validateArchive(bytes: Uint8Array, tag: string) {
     for (const [name, entry] of entries) {
         if (contents[name]?.length !== entry.size || crc32(contents[name]) !== entry.crc || !decoder.decode(contents[name]).trim()) throw invalid;
     }
-    const manifest = JSON.parse(decoder.decode(contents["manifest.json"]));
+    const manifest = JSON.parse(decoder.decode(contents["manifest.json"])) as { id?: unknown; version?: unknown; minAppVersion?: unknown };
     if (manifest.id !== "fast-note-sync" || manifest.version !== tag || typeof manifest.minAppVersion !== "string" ||
         !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(manifest.minAppVersion) || !requireApiVersion(manifest.minAppVersion)) {
         throw Error("Invalid or incompatible plugin manifest");

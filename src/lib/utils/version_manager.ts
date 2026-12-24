@@ -31,7 +31,7 @@ export class VersionManager {
     private saveCandidate(data: Record<string, unknown>) {
         const store = this.plugin.localStorageManager;
         const current = this.plugin.manifest.version;
-        const latest = customTag(data.pluginVersionNewName as string);
+        const latest = customTag(data.pluginVersionNewName);
         const newer = data.pluginVersionIsNew === true && compareCustom(latest, current) === 1;
         store.setMetadata("pluginVersionIsNew", newer);
         store.setMetadata("pluginVersionNewName", newer ? latest : "");

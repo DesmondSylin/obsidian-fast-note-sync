@@ -1,6 +1,6 @@
 const pattern = /^v?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-dv-([1-9][0-9]*)$/;
 
-export function customTag(version: string): string {
+export function customTag(version: unknown): string {
     return typeof version === "string" && pattern.test(version) ? version.replace(/^v/, "") : "";
 }
 
@@ -20,10 +20,10 @@ export const releaseRepo = "DesmondSylin/obsidian-fast-note-sync";
 export function customHistory(current: string, latest: string, input: unknown) {
     const entries = new Map<string, {version: string; changelogContent: string}>();
     if (Array.isArray(input)) {
-        for (const item of input) {
+        for (const item of input as ({ version?: unknown; changelogContent?: unknown } | null | undefined)[]) {
             const version = customTag(item?.version);
             if (compareCustom(version, current) === 1 && compareCustom(latest, version) === 1 && !entries.has(version)) {
-                entries.set(version, { version, changelogContent: typeof item.changelogContent === "string" ? item.changelogContent : "" });
+                entries.set(version, { version, changelogContent: typeof item?.changelogContent === "string" ? item.changelogContent : "" });
             }
         }
     }
