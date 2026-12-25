@@ -10,10 +10,10 @@ export interface HistoryState { unitKey: string; versions: HistoryVersion[]; mor
 export interface HistoryTab { value: "data" | "program"; unitKey: string; disabled: boolean }
 
 interface Props {
-    name: string; state: HistoryState; tabs: HistoryTab[] | null; currentId: number | null; restoreDisabled: boolean; busy: boolean; focus: FocusRegistry; backLabel: string;
+    hint: string; name: string; state: HistoryState; tabs: HistoryTab[] | null; currentId: number | null; restoreDisabled: boolean; busy: boolean; focus: FocusRegistry; backLabel: string;
     onBack: () => void; onTab: (unitKey: string) => void; onRetry: () => void; onMore: () => void; onRestore: (versionId: number, time: string | undefined, trigger: string) => void;
 }
-export function History({ name, state, tabs, currentId, restoreDisabled, busy, focus, backLabel, onBack, onTab, onRetry, onMore, onRestore }: Props): React.ReactElement {
+export function History({ hint, name, state, tabs, currentId, restoreDisabled, busy, focus, backLabel, onBack, onTab, onRetry, onMore, onRestore }: Props): React.ReactElement {
     const [open, setOpen] = React.useState<number | null>(null);
     const disabled = busy || restoreDisabled;
     const active = tabs?.find(tab => tab.unitKey === state.unitKey)?.value;
@@ -44,7 +44,7 @@ export function History({ name, state, tabs, currentId, restoreDisabled, busy, f
         </div>
         {tabs && active && <Segmented label={t("history")} value={active} focus={focus} focusPrefix="tab" onChange={value => onTab(tabs.find(tab => tab.value === value)!.unitKey)}
             choices={tabs.map(tab => ({ value: tab.value, label: t(tab.value), disabled: tab.disabled }))} />}
-        <p className="fns-system-muted">{t("history_hint")}</p>
+        <p className="fns-system-muted">{hint}</p>
         {state.status === "loading" && !state.versions.length && <p role="status">{t("loading")}</p>}
         {state.status === "error" && <p role="alert">{t("history_failed")} <button type="button" onClick={onRetry}>{t("retry")}</button></p>}
         {state.status === "ready" && !state.versions.length && <p>{t("history_empty")}</p>}

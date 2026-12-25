@@ -111,6 +111,7 @@ export class EventManager {
   }
 
   private onWindowFocus = () => {
+    this.plugin.systemCoordinator?.resume()
     if (Platform.isMobile) {
       dump("Obsidian Mobile Focus")
       if (this.blurTimer) {
@@ -150,6 +151,7 @@ export class EventManager {
       // 恢复可见时重置退避计数器并重连（与 focus 合并去抖）
       // Reset backoff counter and reconnect when visible again (debounced with focus)
       this.scheduleResumeReconnect("visibilitychange")
+      this.plugin.systemCoordinator?.resume()
       // 恢复前台时刷新分享状态（覆盖短暂后台期间其他设备变更分享的场景）
       // Refresh share state on foreground resume (covers share changes by other devices during brief background)
       void this.plugin.shareIndicatorManager?.syncWithServer()

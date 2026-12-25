@@ -122,33 +122,35 @@ async function scenario(options = {}) {
     await view.unmount();
 }
 
-// 2.4 the auto sync switch changes only itself
+// 2.4 auto sync targets only data, even for oversized programs
 {
-    const view = await scenario({ files: { ".obsidian/plugins/huge/main.js": "x".repeat(40) } });
+    const view = await scenario({ mount:{auto:true},files: { ".obsidian/plugins/huge/main.js": "x".repeat(40), ".obsidian/plugins/huge/manifest.json": '{"id":"huge"}' } });
     view.client.unitMaxSize = 30;
     await view.click("recalculate");
     await view.click("category:plugins");
-    const calls = view.server.calls.length, written = view.written.length;
-    const toggle = () => view.byRole("switch").find(node => node.props["aria-label"] === 'system_sync.auto_sync_label{"name":"dataview"}');
+    const toggle = () => view.get("auto:plugins/dataview");
     assert.equal(toggle().props["aria-checked"], false);
-    await act(async () => toggle().props.onClick());
-    await settle();
-    assert.equal(toggle().props["aria-checked"], true);
-    assert.equal(view.server.calls.length, calls, "no request");
-    assert.equal(view.written.length, written, "nothing written to local storage");
-    assert.equal(view.saved.length, 0, "settings untouched");
-    assert.deepEqual(globalThis.executed, []);
-    assert.deepEqual(globalThis.notices, ["system_sync.auto_sync_pending"]);
-    assert.equal(view.byRole("dialog").length, 0, "the panel does not open");
-    const huge = view.byRole("switch").find(node => node.props["aria-label"].includes("huge"));
-    assert.equal(huge.props.disabled, true);
-    assert.match(view.textOf("row:plugins/huge"), /reason_too_large\{"limit":"30 B"\}/);
+    assert.match(toggle().props["aria-label"],/auto_data/);
+    await view.click("auto:plugins/dataview");
+    await dialog().choose("system_sync.cancel");
+    assert.equal(toggle().props["aria-checked"],false);
+    assert.equal(globalThis.focused,"auto:plugins/dataview");
+    await view.click("auto:plugins/dataview");
+    await dialog().choose("system_sync.auto_upload");
+    assert.equal(toggle().props["aria-checked"],true);
+    assert.equal(view.saved.length,0);
+    assert.deepEqual(globalThis.executed,[]);
+    assert.deepEqual(globalThis.notices,[]);
+    assert.equal(view.byRole("dialog").length,0);
+    assert.equal(view.get("auto:plugins/huge").props.disabled,false);
+    assert.equal(view.get("auto:plugins/templater").props.disabled,true);
+    assert.match(view.textOf("row:plugins/huge"),/reason_too_large/);
     await view.unmount();
-    const again = await mount(lib, { server: view.server, vault: view.vault });
+    view.plugin.systemCoordinator.dispose();
+    const again=await mount(lib,{server:view.server,vault:view.vault,auto:true,storage:view.storage});
     await again.click("category:plugins");
-    assert.ok(again.byRole("switch").length > 0);
-    assert.ok(again.byRole("switch").every(node => node.props["aria-checked"] === false), "remounting turns every switch off");
-    await again.unmount();
+    assert.equal(again.get("auto:plugins/dataview").props["aria-checked"],true);
+    await again.unmount();again.plugin.systemCoordinator.dispose();
 }
 
 const execution = () => { const [, rows, direction, options] = globalThis.executed.at(-1); return { units: rows.map(row => row.unit_key), direction, options }; };

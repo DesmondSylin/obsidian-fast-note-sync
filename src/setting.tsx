@@ -6,7 +6,7 @@ import { createRoot, Root } from "react-dom/client";
 
 import { parseRules, SyncRule, getPluginDir, debounce, showSyncNotice } from "./lib/utils/helpers";
 import { resetSettingSyncTime, rebuildAllHashes, clearAllHashes } from "./lib/sync/operator";
-import { SettingsView, SupportView } from "./views/settings-view";
+import { SettingsView } from "./views/settings-view";
 import { RuleEditorModal } from "./views/rule-editor-modal";
 import { PathSuggestOptions } from "./views/path-suggest";
 import { DebugLogModal } from "./views/debug-log-modal";
@@ -77,7 +77,7 @@ export interface PluginSettings {
   /** 是否显示分享图标（原生文件管理器 & Notebook Navigator）
    * Whether to show share icon (native file explorer & Notebook Navigator) */
   showShareIcon: boolean
-  /** 插件更新源 */
+  /** Legacy preference retained for existing settings. */
   updateSource: "github" | "cnb"
   /** 手机端状态点位置 */
   mobileStatusDotPosition: "hidden" | "top-right" | "top-left" | "bottom-right" | "bottom-left" | "menu-bar"
@@ -521,25 +521,6 @@ export class SettingTab extends PluginSettingTab {
         }),
     )
     this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.sync.startup_delay_desc"))
-
-    new Setting(set).setName($("setting.debug.update_source")).addDropdown((dropdown) =>
-      dropdown
-        .addOption("github", "GitHub")
-        .addOption("cnb", "腾讯 cnb")
-        .setValue(this.plugin.settings.updateSource || "github")
-        .onChange(async (value: "github" | "cnb") => {
-          this.plugin.settings.updateSource = value
-          await this.plugin.saveAndReloadServices()
-        }),
-    )
-    this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.debug.update_source_desc"))
-
-    new Setting(set).setName($("setting.support.title")).setHeading().setClass("fast-note-sync-settings-tag")
-
-    const supportSet = set.createDiv()
-    const root = createRoot(supportSet)
-    this.roots.push(root)
-    root.render(<SupportView plugin={this.plugin} />)
 
     this.renderDebugTools(set, true)
   }
@@ -1022,7 +1003,7 @@ export class SettingTab extends PluginSettingTab {
         }
       }),
     )
-    this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.general.show_upgrade_badge_desc"))
+    this.setDescWithBreaks(set.lastElementChild as HTMLElement, $("setting.general.show_upgrade_badge_desc") + "\n" + $("setting.debug.update_source_desc"))
 
     // 同步状态指示器 / Sync status indicator
     const syncSetting = new Setting(set).setName($("setting.display.show_sync_indicator")).setClass("fns-setting-item-checkbox").addToggle((toggle) =>

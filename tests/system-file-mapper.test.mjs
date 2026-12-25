@@ -19,3 +19,20 @@ assert.equal(decoded.data.session_id, "session");
 assert.equal(decoded.data.version.id, 12);
 assert.equal(decoded.data.version.file_count, 2);
 console.log("System file protobuf mapper round trip passed");
+for (const payload of [{}, {expected_version_id:0,watch:false}, {expected_version_id:35,watch:true}]) {
+    const json = JSON.parse(JSON.stringify(payload));
+    const wire = proto.v1.SysRequest.decode(proto.v1.WSMessage.decode(enSendDTOToProtobuf("SysUnitList",payload)).data);
+    assert.equal(wire.expectedVersionId == null ? undefined : Number(wire.expectedVersionId),json.expected_version_id);
+    assert.equal(wire.watch ?? undefined,json.watch);
+}
+for (const [action,context,details,body] of [
+    ["SysUnitAutoCommitAck","abc","",{version:{id:5}}],
+    ["SysUnitAutoCommitAck","abc","system_version_changed",{}],
+    ["SysUnitChanged","","",{units:[{profileId:2,unitKey:"hotkeys.json",currentVersionId:5,event:"upload"}]}]
+]) {
+    const data = proto.v1.SysResponse.encode(proto.v1.SysResponse.fromObject(body)).finish();
+    const result = deReceivePacket(proto.v1.WSMessage.encode({type:action,data:proto.v1.WSResponse.encode({context,details,vault:"v",status:!details,data}).finish()}).finish());
+    assert.deepEqual([result.action,result.context,result.details,result.vault,result.status],[action,context,details,"v",!details]);
+    if (body.version) assert.equal(result.data.version.id,5);
+    if (body.units) assert.deepEqual(JSON.parse(JSON.stringify(result.data.units)),[{profile_id:2,unit_key:"hotkeys.json",current_version_id:5,event:"upload"}]);
+}

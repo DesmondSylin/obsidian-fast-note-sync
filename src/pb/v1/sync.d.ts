@@ -11369,6 +11369,12 @@ export namespace proto {
             /** SysRequest sessionId. */
             sessionId: string;
 
+            /** SysRequest expectedVersionId. */
+            expectedVersionId?: (number|Long|null);
+
+            /** SysRequest watch. */
+            watch?: (boolean|null);
+
             /**
              * Creates a new SysRequest instance using the specified properties.
              * @param [properties] Properties to set
@@ -11500,6 +11506,12 @@ export namespace proto {
 
                 /** SysRequest sessionId */
                 sessionId?: (string|null);
+
+                /** SysRequest expectedVersionId */
+                expectedVersionId?: (number|Long|null);
+
+                /** SysRequest watch */
+                watch?: (boolean|null);
 
                 /** Unknown fields preserved while decoding when enabled */
                 $unknowns?: Uint8Array[];

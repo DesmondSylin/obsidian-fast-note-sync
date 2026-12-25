@@ -35,3 +35,23 @@ export class SystemApplier {
         }
     }
 }
+
+export class ReloadQueue {
+    private readonly items = new Map<string, unknown>();
+    constructor(private readonly render: (keys: string[], added: boolean) => void) {}
+    add(key: string, instance?: unknown): void {
+        if (this.items.has(key)) return;
+        this.items.set(key, instance);
+        this.render([...this.items.keys()], true);
+    }
+    reconcile(enabled: Set<string>, instances: Record<string, unknown>): void {
+        const before = this.items.size;
+        for (const [key, previous] of this.items) {
+            if (!key.startsWith("plugins/")) continue;
+            const id = key.slice(8).split("#")[0];
+            if (!enabled.has(id) || !instances[id] || instances[id] !== previous) this.items.delete(key);
+        }
+        if (before !== this.items.size) this.render([...this.items.keys()], false);
+    }
+    clear(): void { this.items.clear(); this.render([], false); }
+}

@@ -328,7 +328,7 @@ export class WebSocketManager {
       return;
     }
 
-    if (this.systemSync.receive(msgAction, data.context ?? "", data.status ?? (data.code > 0 && data.code < 300), data.data ?? {}, data.details ?? data.message)) return;
+    if (this.systemSync.receive(msgAction, data.context ?? "", data.status ?? (data.code > 0 && data.code < 300), data.data ?? {}, data.message, data.details, data.vault)) return;
 
     // 记录接收到的消息
     if (msgAction) {

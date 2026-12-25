@@ -32873,6 +32873,8 @@ export const proto = $root.proto = (() => {
              * @property {number|null} [limit] SysRequest limit
              * @property {string|null} [hash] SysRequest hash
              * @property {string|null} [sessionId] SysRequest sessionId
+             * @property {number|Long|null} [expectedVersionId] SysRequest expectedVersionId
+             * @property {boolean|null} [watch] SysRequest watch
              * @property {Array.<Uint8Array>} [$unknowns] Unknown fields preserved while decoding when enabled
              */
 
@@ -33034,6 +33036,37 @@ export const proto = $root.proto = (() => {
             SysRequest.prototype.sessionId = "";
 
             /**
+             * SysRequest expectedVersionId.
+             * @member {number|Long|null|undefined} expectedVersionId
+             * @memberof proto.v1.SysRequest
+             * @instance
+             */
+            SysRequest.prototype.expectedVersionId = null;
+
+            /**
+             * SysRequest watch.
+             * @member {boolean|null|undefined} watch
+             * @memberof proto.v1.SysRequest
+             * @instance
+             */
+            SysRequest.prototype.watch = null;
+
+            // OneOf field names bound to virtual getters and setters
+            let $oneOfFields;
+
+            // Virtual OneOf for proto3 optional field
+            $Object.defineProperty(SysRequest.prototype, "_expectedVersionId", {
+                get: $util.oneOfGetter($oneOfFields = ["expectedVersionId"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            // Virtual OneOf for proto3 optional field
+            $Object.defineProperty(SysRequest.prototype, "_watch", {
+                get: $util.oneOfGetter($oneOfFields = ["watch"]),
+                set: $util.oneOfSetter($oneOfFields)
+            });
+
+            /**
              * Creates a new SysRequest instance using the specified properties.
              * @function create
              * @memberof proto.v1.SysRequest
@@ -33098,6 +33131,10 @@ export const proto = $root.proto = (() => {
                     writer.uint32(/* id 15, wireType 2 =*/122).string(message.hash);
                 if (message.sessionId != null && $Object.hasOwnProperty.call(message, "sessionId") && message.sessionId !== "")
                     writer.uint32(/* id 16, wireType 2 =*/130).string(message.sessionId);
+                if (message.expectedVersionId != null && $Object.hasOwnProperty.call(message, "expectedVersionId"))
+                    writer.uint32(/* id 17, wireType 0 =*/136).int64(message.expectedVersionId);
+                if (message.watch != null && $Object.hasOwnProperty.call(message, "watch"))
+                    writer.uint32(/* id 18, wireType 0 =*/144).bool(message.watch);
                 if (message.$unknowns != null && $Object.hasOwnProperty.call(message, "$unknowns"))
                     for (let i = 0; i < message.$unknowns.length; ++i)
                         writer.raw(message.$unknowns[i]);
@@ -33288,6 +33325,20 @@ export const proto = $root.proto = (() => {
                                 delete message.sessionId;
                             continue;
                         }
+                    case 17: {
+                            if (wireType !== 0)
+                                break;
+                            message.expectedVersionId = reader.int64();
+                            message._expectedVersionId = "expectedVersionId";
+                            continue;
+                        }
+                    case 18: {
+                            if (wireType !== 0)
+                                break;
+                            message.watch = reader.bool();
+                            message._watch = "watch";
+                            continue;
+                        }
                     }
                     reader.skipType(wireType, _depth, tag);
                     if (!reader.discardUnknown) {
@@ -33331,6 +33382,7 @@ export const proto = $root.proto = (() => {
                     _depth = 0;
                 if (_depth > $util.recursionLimit)
                     return "max depth exceeded";
+                let properties = {};
                 if (message.vault != null && $Object.hasOwnProperty.call(message, "vault"))
                     if (!$util.isString(message.vault))
                         return "vault: string expected";
@@ -33385,6 +33437,16 @@ export const proto = $root.proto = (() => {
                 if (message.sessionId != null && $Object.hasOwnProperty.call(message, "sessionId"))
                     if (!$util.isString(message.sessionId))
                         return "sessionId: string expected";
+                if (message.expectedVersionId != null && $Object.hasOwnProperty.call(message, "expectedVersionId")) {
+                    properties._expectedVersionId = 1;
+                    if (!$util.isInteger(message.expectedVersionId) && !(message.expectedVersionId && $util.isInteger(message.expectedVersionId.low) && $util.isInteger(message.expectedVersionId.high)))
+                        return "expectedVersionId: integer|Long expected";
+                }
+                if (message.watch != null && $Object.hasOwnProperty.call(message, "watch")) {
+                    properties._watch = 1;
+                    if (typeof message.watch !== "boolean")
+                        return "watch: boolean expected";
+                }
                 return null;
             };
 
@@ -33482,6 +33544,17 @@ export const proto = $root.proto = (() => {
                 if (object.sessionId != null)
                     if (typeof object.sessionId !== "string" || object.sessionId.length)
                         message.sessionId = $String(object.sessionId);
+                if (object.expectedVersionId != null)
+                    if ($util.Long)
+                        message.expectedVersionId = $util.Long.fromValue(object.expectedVersionId, false);
+                    else if (typeof object.expectedVersionId === "string")
+                        message.expectedVersionId = $parseInt(object.expectedVersionId, 10);
+                    else if (typeof object.expectedVersionId === "number")
+                        message.expectedVersionId = object.expectedVersionId;
+                    else if (typeof object.expectedVersionId === "object")
+                        message.expectedVersionId = new $util.LongBits(object.expectedVersionId.low >>> 0, object.expectedVersionId.high >>> 0).toNumber();
+                if (object.watch != null)
+                    message.watch = $Boolean(object.watch);
                 return message;
             };
 
@@ -33583,6 +33656,15 @@ export const proto = $root.proto = (() => {
                     object.hash = message.hash;
                 if (message.sessionId != null && $Object.hasOwnProperty.call(message, "sessionId"))
                     object.sessionId = message.sessionId;
+                if (message.expectedVersionId != null && $Object.hasOwnProperty.call(message, "expectedVersionId"))
+                    if (typeof $BigInt !== "undefined" && options.longs === $BigInt)
+                        object.expectedVersionId = typeof message.expectedVersionId === "number" ? $BigInt(message.expectedVersionId) : $util.Long.fromBits(message.expectedVersionId.low >>> 0, message.expectedVersionId.high >>> 0, false).toBigInt();
+                    else if (typeof message.expectedVersionId === "number")
+                        object.expectedVersionId = options.longs === $String ? $String(message.expectedVersionId) : message.expectedVersionId;
+                    else
+                        object.expectedVersionId = options.longs === $String ? $util.Long.prototype.toString.call(message.expectedVersionId) : options.longs === $Number ? new $util.LongBits(message.expectedVersionId.low >>> 0, message.expectedVersionId.high >>> 0).toNumber() : message.expectedVersionId;
+                if (message.watch != null && $Object.hasOwnProperty.call(message, "watch"))
+                    object.watch = message.watch;
                 return object;
             };
 

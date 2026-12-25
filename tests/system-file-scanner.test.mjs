@@ -25,3 +25,14 @@ assert.equal(theme.size, 2);
 assert.deepEqual(theme.files.map(f => f.rel_path), ["a.css", "fonts/a.bin"]);
 console.log("System file classification and scanner tests passed");
 await assert.rejects(() => new SystemScanner(adapter, cache).scan(".custom", [".tools", ".tools/scripts"]), /Overlapping other directories/);
+folders.push(".custom/plugins/foo",".custom/snippets",".extra");
+Object.assign(files,{".custom/plugins/foo/main.js":"code",".custom/plugins/foo/cache.db":"1",".custom/snippets/a.css":"a",".extra/data.bin":"a"});
+const targeted = new SystemScanner(adapter,cache);
+for(const key of ["root/app.json","root/workspace-custom.json","plugins/foo#data","snippets/a.css","themes/Foo","other/.extra"]){
+    const unit=await targeted.scanUnit(".custom",[],key);
+    assert.equal(unit.unit_key,key);
+    assert.equal(unit.files.length,key==="themes/Foo"?2:1);
+}
+for(const key of ["root/workspace.json","plugins/fast-note-sync#data","other/.custom","other/.extra/sub"]){
+    await assert.rejects(targeted.scanUnit(".custom",[".extra"],key));
+}

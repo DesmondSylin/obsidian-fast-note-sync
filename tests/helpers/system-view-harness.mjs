@@ -39,7 +39,7 @@ export function setIcon() {}
 export async function loadView({ realOperations = false } = {}) {
     const stubbed = [/^obsidian$/, /\/i18n\/lang$/, /\/utils\/helpers$/, /\/sync\/sync_log_manager$/, ...(realOperations ? [] : [/\/system_sync\/operations$/])];
     const bundle = await build({
-        stdin: { contents: 'export { SystemSyncPanel } from "./src/views/system-sync-view"; export { SystemSyncClient } from "./src/lib/system_sync/client"; export { hashFile, unitHash } from "./src/lib/system_sync/hasher";', resolveDir: root },
+        stdin: { contents: 'export { SystemCoordinator } from "./src/lib/system_sync/coordinator"; export { SystemSyncPanel } from "./src/views/system-sync-view"; export { SystemSyncClient } from "./src/lib/system_sync/client"; export { hashFile, unitHash } from "./src/lib/system_sync/hasher";', resolveDir: root },
         bundle: true, write: false, platform: "node", format: "cjs", external: ["react", "react-dom/client"],
         plugins: [{ name: "host", setup(b) {
             b.onResolve({ filter: /.*/ }, args => stubbed.some(pattern => pattern.test(args.path)) ? { path: args.path, namespace: "host" } : undefined);
@@ -152,14 +152,14 @@ export function fakeServer(lib, { profiles = [{ id: 1, name: "P1" }] } = {}) {
     return server;
 }
 
-export async function mount(lib, { server, vault = memoryVault(), stored = 1, readOnly = false, supported = true, auth = true, width, unitMaxSize } = {}) {
+export async function mount(lib, { server, vault = memoryVault(), stored = 1, storage = new Map(), auto = false, readOnly = false, supported = true, auth = true, width, unitMaxSize } = {}) {
     const client = new lib.SystemSyncClient({ send() {}, binary() {} }, () => "acceptance");
-    if (supported) client.negotiate({ systemFileSync: true });
+    if (supported) client.negotiate({ systemFileSync: true, ...(auto ? {systemFileAutoSync:1,systemFileAccountId:"1"} : {}) });
     if (unitMaxSize) client.unitMaxSize = unitMaxSize;
     client.request = (action, data) => client.supported ? server.request(action, data) : Promise.reject(new Error("Disconnected"));
     client.uploadBlob = async (session, hash, bytes) => { server.blobs.set(hash, bytes); };
     client.downloadBlob = async (version, hash) => server.blobs.get(hash);
-    const storage = new Map(), written = [], saved = [], statusListeners = new Set();
+    const written = [], saved = [], statusListeners = new Set();
     const key = "fns-system-profile:test:acceptance";
     if (stored !== null) storage.set(key, stored);
     const websocket = { systemSync: client, isAuth: auth, addStatusListener: listener => statusListeners.add(listener), removeStatusListener: listener => statusListeners.delete(listener) };
@@ -173,6 +173,7 @@ export async function mount(lib, { server, vault = memoryVault(), stored = 1, re
             customCss: { theme: "Foo", calls: 0, setTheme() { this.calls++; }, async readSnippets() {} },
         },
     };
+    if(auto){plugin.systemCoordinator=new lib.SystemCoordinator(plugin);await plugin.systemCoordinator.refresh();}
     let tree;
     const host = (predicate) => tree.root.findAll(node => typeof node.type === "string" && predicate(node));
     const textOf = node => typeof node === "string" ? node : node.children.map(textOf).join(" ");

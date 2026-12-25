@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { build } from "esbuild";
 import { createHash } from "node:crypto";
 const built = await build({ entryPoints: [new URL("../src/lib/system_sync/client.ts", import.meta.url).pathname], bundle: true, write: false, format: "esm", platform: "browser" });
-const { SystemSyncClient } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString("base64")}`);
+const { SystemSyncClient, SystemVersionChanged } = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].contents).toString("base64")}`);
 globalThis.window = globalThis;
 const frames = [];
 let corruption = false;
@@ -46,3 +46,38 @@ unsubscribe();
 client.disconnect();
 assert.equal(notifications, 2);
 console.log("System file client upload, download, integrity and capability tests passed");
+const caps = { systemFileSync: true, systemFileAutoSync: 1, systemFileAccountId: "42" };
+for (const value of [{systemFileSync:true},{...caps,systemFileAutoSync:2},{...caps,systemFileAccountId:" "},{...caps,systemFileSync:false}]) {
+    client.negotiate(caps);
+    assert.equal(client.autoSupported,true);
+    assert.equal(client.accountId,"42");
+    client.negotiate(value);
+    assert.equal(client.autoSupported,false);
+    assert.equal(client.supported,value.systemFileSync);
+    assert.equal(client.accountId,"");
+}
+client.negotiate(caps);
+client.disconnect();
+assert.equal(client.accountId,"");
+assert.equal(client.autoSupported,false);
+for (const message of ["Conflict","版本已更新","system_version_changed"]) {
+    for (const details of ["system_version_changed","system_version_changed!",""]) {
+        const c = new SystemSyncClient({send(action,payload){c.receive(action+"Ack",payload.context,false,{},message,details);}},()=>"v");
+        c.negotiate(caps);
+        await assert.rejects(c.request("SysUnitAutoCommit"),e=>(e instanceof SystemVersionChanged)===(details==="system_version_changed"));
+    }
+}
+{
+    const events=[];
+    let payload;
+    const c=new SystemSyncClient({send(_,data){payload=data;}},()=>"vault");
+    c.negotiate(caps);
+    const listed=c.watchProfile(4,k=>events.push(k));
+    const push=(profile_id,vault="vault",context="")=>c.receive("SysUnitChanged",context,true,{units:[{profile_id,unit_key:"root/app.json"}]},"","",vault);
+    push(3);push(4,"other");push(4,"vault",payload.context);push(4);
+    assert.deepEqual(events,["root/app.json"]);
+    c.receive("SysUnitListAck",payload.context,true,{units:[]});await listed;
+    const cancel=c.watchProfile(4);assert.equal(payload.watch,false);
+    c.receive("SysUnitListAck",payload.context,true,{});await cancel;push(4);
+    c.disconnect();push(4);assert.equal(events.length,1);
+}

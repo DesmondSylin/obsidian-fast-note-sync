@@ -3,7 +3,7 @@ import fs from "node:fs";
 import ts from "typescript";
 const source = fs.readFileSync(new URL("../src/lib/system_sync/applier.ts", import.meta.url), "utf8");
 const output = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText;
-const { SystemApplier } = await import(`data:text/javascript;base64,${Buffer.from(output).toString("base64")}`);
+const { SystemApplier, ReloadQueue } = await import(`data:text/javascript;base64,${Buffer.from(output).toString("base64")}`);
 const calls = [];
 let broken = false;
 const host = { currentTheme: () => "Foo", enabledPlugins: () => new Set(["foo", "bar"]), readSnippets() { if (broken) throw Error("unsupported"); calls.push("snippets"); }, setTheme(name) { calls.push(name); }, disablePlugin(id) { calls.push(`disable:${id}`); }, enablePlugin(id) { calls.push(`enable:${id}`); }, reloadApp() { calls.push("reload"); } };
@@ -21,3 +21,17 @@ assert.equal(prompts[1].appReload, true);
 await applier.apply([{ category: "system", unit_key: "root/app.json" }, { category: "core", unit_key: "root/graph.json" }]);
 assert.equal(prompts.length, 3);
 console.log("System file apply batching and API fallback passed");
+for(const mode of ["reload","disable","uninstall"]){
+    const updates=[],instances={a:{},b:{}},enabled=new Set(["a","b"]);
+    const queue=new ReloadQueue((keys,added)=>updates.push([keys,added]));
+    queue.add("plugins/a#data",instances.a);
+    queue.add("plugins/a#data",instances.a);
+    queue.add("plugins/b#data",instances.b);
+    assert.deepEqual(updates,[[["plugins/a#data"],true],[["plugins/a#data","plugins/b#data"],true]]);
+    if(mode==="reload")instances.a={};
+    if(mode==="disable")enabled.delete("a");
+    if(mode==="uninstall")delete instances.a;
+    queue.reconcile(enabled,instances);
+    assert.deepEqual(updates.at(-1),[["plugins/b#data"],false]);
+    queue.clear();assert.deepEqual(updates.at(-1),[[],false]);
+}

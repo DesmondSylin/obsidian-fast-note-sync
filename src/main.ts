@@ -1,3 +1,4 @@
+import { SystemCoordinator } from "./lib/system_sync/coordinator"
 import { updateSyncTarget } from "./lib/settings/vault_name";
 import { Plugin, Platform, addIcon } from "obsidian";
 
@@ -54,6 +55,7 @@ export default class FastSync extends Plugin {
   settings: PluginSettings                        // 插件设置
   api: HttpApiService                             // HTTP API 服务
   websocket: WebSocketManager                     // WebSocket 客户端
+  systemCoordinator?: SystemCoordinator
   versionManager: VersionManager                  // 版本提示与自动升级管理器
   lockManager: LockManager                        // 锁管理器
   concurrencyLimiter: ConcurrencyLimiter          // 并发管理器
@@ -394,6 +396,8 @@ export default class FastSync extends Plugin {
     this.websocket = new WebSocketManager(this)
 
     await this.loadSettings()
+    this.systemCoordinator = new SystemCoordinator(this)
+    this.systemCoordinator.start()
 
     // Initialize VersionManager after settings are loaded to avoid reading undefined 'settings.vault'
     // 在加载设置后初始化 VersionManager，避免在 settings 未加载时访问 settings.vault
@@ -644,6 +648,7 @@ export default class FastSync extends Plugin {
   }
 
   onunload() {
+    this.systemCoordinator?.dispose()
     // 取消当前正在进行的同步，重置运行时状态
     cancelSync(this)
     abortAllFileOperations()
@@ -805,6 +810,7 @@ export default class FastSync extends Plugin {
   }
 
   async saveSettings() {
+    this.systemCoordinator?.settingsChanged()
     if (this.settings.api && this.settings.apiToken) {
       this.settings.api = this.settings.api.replace(/\/+$/, "") // 去除尾部斜杠
     }

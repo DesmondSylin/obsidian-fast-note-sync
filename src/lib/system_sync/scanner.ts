@@ -53,6 +53,48 @@ export function overlappingRoots(roots: string[]): Set<string> {
 export class SystemScanner {
     constructor(private readonly adapter: SystemAdapter, private readonly cache: SystemHashCache) {}
 
+    async scanUnit(config: string, roots: string[], key: string): Promise<ScannedUnit | undefined> {
+        if (!validConfigDir(config) || !validPath(key)) throw new Error("path");
+        const other = key.startsWith("other/") ? key.slice(6) : "";
+        if (other && (!validOtherDir(other, config) || overlappingRoots([...roots, other]).has(other))) throw new Error("overlap");
+        const single = /^(root|snippets)\/[^/]+$/.test(key);
+        const start = other || config + "/" + key.replace(/^root\//, "").replace(/#(data|program)$/, "");
+        const probe = single ? start : start + (key.endsWith("#program") ? "/main.js" : "/probe");
+        const kind = classify(probe, config, other);
+        if (kind?.unit_key !== key) throw new Error("path");
+        const collect = async (): Promise<[string, number, number][]> => {
+            const paths: [string, number, number][] = [];
+            const visit = async (path: string, file: boolean): Promise<void> => {
+                if (file && classify(path, config, other)?.unit_key !== key) return;
+                const stat = await this.adapter.stat(path);
+                if (!stat && path === start) return;
+                if (stat?.type !== (file ? "file" : "folder")) throw new Error("unstable");
+                if (file) { paths.push([path, stat.size, stat.mtime]); return; }
+                const list = await this.adapter.list(path);
+                for (const child of [...list.files, ...list.folders]) {
+                    if (!validPath(child) || !child.startsWith(path + "/")) throw new Error("path");
+                    await visit(child, list.files.includes(child));
+                }
+            };
+            await visit(start, single);
+            return paths.sort(([a], [b]) => a.localeCompare(b));
+        };
+        const before = await collect();
+        const files: SystemFile[] = [];
+        for (const [path, size, mtime] of before) {
+            const hashes = await this.cache.get(path, size, mtime, async () => {
+                const data = await this.adapter.readBinary(path);
+                if (data.byteLength !== size) throw new Error("unstable");
+                return data;
+            }, true);
+            files.push({ rel_path: path.slice(kind.root.length + 1), size, mtime: Math.trunc(mtime), ...hashes });
+        }
+        if (JSON.stringify(before) !== JSON.stringify(await collect())) throw new Error("unstable");
+        if (!files.length) return;
+        return { category: kind.category, unit_key: key, files, unit_hash: await unitHash(files),
+            size: files.reduce((sum, f) => sum + f.size, 0), mtime: files.reduce((last, f) => Math.max(last, f.mtime), 0) };
+    }
+
     async scan(configDir: string, otherDirs: string[]): Promise<ScannedUnit[]> {
         if (!validConfigDir(configDir)) throw new Error("Invalid config directory");
         const conflicts = overlappingRoots(otherDirs);

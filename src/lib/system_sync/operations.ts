@@ -1,5 +1,8 @@
+import type { Reading } from "./auto-check";
+import { samePair, type AutoUnit, type Pair } from "./auto-state";
+import { locksFor } from "./locks";
 import type { SystemSyncClient } from "./client";
-import { batchCandidates, type ComparisonRow } from "./comparison";
+import { batchCandidates, type ComparisonRow, type RemoteUnit } from "./comparison";
 import { hashFile, unitHash, SystemHashCache } from "./hasher";
 import { SystemScanner, classify, validConfigDir, validOtherDir, validPath, type ScannedUnit, type SystemAdapter, type SystemCategory, type SystemFile } from "./scanner";
 
@@ -19,7 +22,21 @@ export interface OperationHost {
     confirm(plan: OperationPlan): Promise<"backup" | "continue" | "cancel">;
     dependencies(missing: MissingDependency[]): Promise<"include" | "continue" | "cancel">;
     apply(units: { category: SystemCategory; unit_key: string }[]): Promise<void>;
+    manualGuard?(profile: number): (() => void) | undefined;
+    completed?(profile: number, row: ComparisonRow, action: "upload" | "download" | "delete" | "restore", version?: SystemVersion, expectedHash?: string): Promise<void>;
     log(action: string, unit: string, error?: unknown): void;
+}
+export interface AutoProtection {
+    guard: () => void;
+    read(): Promise<Reading>;
+    save(): void;
+}
+function accept(unit: AutoUnit, pair: Pair): void {
+    unit.base = unit.seen = pair;
+    unit.phase = "idle";
+    unit.hadLocal = !!pair.local;
+    unit.confirm = unit.pending = unit.choice = undefined;
+    unit.incomplete = false;
 }
 interface DownloadPlan { row: ComparisonRow; version: SystemVersion; files: SystemFile[]; bytes: Map<string, Uint8Array> }
 export function unitRoot(key: string, configDir: string): string {
@@ -98,7 +115,7 @@ export class SystemOperations {
         }
         return bytes;
     }
-    private async commit(profile: number, row: ComparisonRow, event: "upload" | "backup" | "delete"): Promise<void> {
+    private async commit(profile: number, row: ComparisonRow, event: "upload" | "backup" | "delete", protection: { guard: () => void; verify?(): Promise<void>; expected?: number }): Promise<SystemVersion | undefined> {
         this.guard(row);
         if (this.host.readOnly()) throw new Error("Read-only mode");
         const unit = event === "delete" ? undefined : row.local;
@@ -106,17 +123,50 @@ export class SystemOperations {
         if (unit && unit.size > this.client.unitMaxSize) throw new Error("Unit exceeds size limit");
         const bytes = unit ? await this.snapshot(unit) : new Map<string, Uint8Array>();
         const manifest = { profile_id: profile, config_dir: this.host.configDir(), category: row.category, unit_key: row.unit_key, event, client_name: this.host.clientName?.() ?? "", files: unit?.files ?? [], unit_hash: unit?.unit_hash ?? "" };
+        await protection.verify?.();
+        protection.guard();
         const prepared = await this.client.request("SysUnitPrepare", manifest);
         for (const hash of (prepared.missing ?? []) as string[]) {
             const content = bytes.get(hash); if (!content) throw new Error("Unexpected requested blob");
-            await this.client.uploadBlob(String(prepared.session_id), hash, content);
+            protection.guard();
+            await this.client.uploadBlob(String(prepared.session_id), hash, content, protection.guard);
         }
-        await this.client.request("SysUnitCommit", manifest);
+        await protection.verify?.();
+        protection.guard();
+        const response = protection.expected !== undefined
+            ? await this.client.request("SysUnitAutoCommit", { ...manifest, expected_version_id: protection.expected })
+            : await this.client.request("SysUnitCommit", manifest);
+        return response?.version as SystemVersion | undefined;
     }
-    private async fetch(row: ComparisonRow, versionId?: number): Promise<DownloadPlan> {
+    private protect(reading: Reading, protection: AutoProtection) {
+        const guard = (): void => {
+            protection.guard();
+            if (this.host.readOnly()) throw new Error("readonly");
+        };
+        const verify = async (): Promise<void> => {
+            protection.guard();
+            const fresh = await protection.read();
+            protection.guard();
+            if (fresh.uninstalled || !samePair(fresh.pair, reading.pair)) throw new Error("unstable");
+        };
+        return { guard, verify };
+    }
+    async autoUpload(profile: number, unit: AutoUnit, reading: Reading, protection: AutoProtection): Promise<void> {
+        const { local, remote, pair } = reading;
+        if (!local || reading.uninstalled || local.unit_key.endsWith("#program")) throw new Error("invalid unit");
+        if (this.host.readOnly()) { unit.phase = "readonly"; return; }
+        const row: ComparisonRow = { ...local, local, remote, state: "different", tooLarge: false };
+        const result = await this.commit(profile, row, "upload", { ...this.protect(reading, protection), expected: pair.version });
+        protection.guard();
+        if (!result?.id || result.unit_hash !== local.unit_hash || result.event !== "upload") throw new Error("invalid ack");
+        accept(unit, { ...pair, remote: pair.local, deleted: false, version: result.id });
+        this.host.log("upload", local.unit_key);
+    }
+    private async fetch(row: ComparisonRow, versionId: number | undefined, guard: () => void, manual = false): Promise<DownloadPlan> {
+        guard();
         this.guard(row);
         if (row.desktopOnly && this.host.mobile()) throw new Error("Desktop-only plugin");
-        if (row.category === "other" && !row.local) {
+        if (manual && row.category === "other" && !row.local) {
             const discovered = await new SystemScanner(this.adapter, new SystemHashCache()).scan(this.host.configDir(), [row.unit_key.slice(6)]);
             const local = discovered.find(unit => unit.unit_key === row.unit_key);
             if (local) row = { ...row, local };
@@ -136,6 +186,7 @@ export class SystemOperations {
         if (size > this.client.unitMaxSize || (version.event === "delete" ? files.length !== 0 : files.length === 0)) throw new Error("Invalid manifest size");
         const bytes = new Map<string, Uint8Array>();
         for (const file of files) {
+            guard();
             const content = await this.client.downloadBlob(id, file.blob_hash, file.size);
             const hashes = await hashFile(file.rel_path, content);
             if (content.length !== file.size || hashes.blob_hash !== file.blob_hash || hashes.norm_hash !== file.norm_hash) throw new Error("Blob verification failed");
@@ -152,27 +203,102 @@ export class SystemOperations {
         }
         return { row, version, files, bytes };
     }
-    private async write(plan: DownloadPlan): Promise<void> {
+    async autoDownload(profile: number, unit: AutoUnit, reading: Reading, protection: AutoProtection): Promise<void> {
+        const { local, remote, pair } = reading;
+        if (!remote || !pair.remote || reading.uninstalled || remote.unit_key.endsWith("#program")) throw new Error("remote");
+        const { verify, guard } = this.protect(reading, protection);
+        const row: ComparisonRow = { category: remote.category, unit_key: remote.unit_key, local, remote, state: "different", tooLarge: false };
+        if (local) {
+            const result = await this.client.request("SysHistoryHash", { profile_id: profile, unit_key: row.unit_key, hash: local.unit_hash });
+            protection.guard();
+            if (!result.exists) {
+                if (unit.choice?.backup === undefined) { unit.phase = "backup"; return; }
+                if (unit.choice.backup) await this.commit(profile, row, "backup", { guard, verify });
+            }
+        }
+        protection.guard();
+        const plan = await this.fetch(row, pair.version, protection.guard);
+        if (plan.version.event !== "upload" || plan.version.unit_hash !== pair.remote) throw new Error("remote");
+        const expected = await this.prepareWrite(plan);
+        const expectedHash = await unitHash(expected);
+        await verify();
+        protection.guard();
+        unit.incomplete = true;
+        protection.save();
+        await this.write(plan, protection.guard);
+        const actual = await protection.read();
+        protection.guard();
+        if (actual.uninstalled || actual.pair.local !== expectedHash || actual.local?.files.length !== expected.length ||
+            !expected.every(file => actual.local?.files.some(f => f.rel_path === file.rel_path && f.blob_hash === file.blob_hash))) throw new Error("incomplete");
+        accept(unit, { ...pair, local: expectedHash, raw: actual.pair.raw });
+        protection.save();
+        this.host.log("download", row.unit_key);
+        await this.host.apply([row]);
+    }
+    private async prepareWrite(plan: DownloadPlan): Promise<SystemFile[]> {
+        if (plan.row.unit_key !== "root/community-plugins.json") return plan.files;
+        const expected: SystemFile[] = [];
+        for (const file of plan.files) {
+            const content = preserveSelfPlugin(plan.bytes.get(file.rel_path)!, this.host.enabledPlugins().has("fast-note-sync"));
+            plan.bytes.set(file.rel_path, content);
+            expected.push({ ...file, ...await hashFile(file.rel_path, content) });
+        }
+        return expected;
+    }
+    private async verifyDownloads(profile: number, plans: DownloadPlan[], pinned?: number): Promise<void> {
+        const scanner = new SystemScanner(this.adapter, new SystemHashCache());
+        const current = plans.filter(plan => !pinned || plan.version.id !== pinned);
+        const list = current.length
+            ? (await this.client.request("SysUnitList", { profile_id: profile, include_deleted: true })).units as RemoteUnit[] | undefined
+            : [];
+        const roots = this.host.otherDirs().concat((list ?? []).filter(r => r.category === "other").map(r => r.unit_key.slice(6)));
+        for (const { row, version } of current) {
+            const remote = list?.find(item => item.unit_key === row.unit_key);
+            // A first backup creates a history-only unit without changing the download target.
+            if (!remote?.current_version_id && !row.remote?.current_version_id) continue;
+            if (remote?.id !== row.remote?.id || remote?.current_version_id !== row.remote?.current_version_id ||
+                remote?.event !== row.remote?.event || (version.id && remote?.unit_hash !== version.unit_hash)) throw new Error("unstable");
+        }
+        for (const { row } of plans) {
+            const fresh = await scanner.scanUnit(this.host.configDir(), roots, row.unit_key);
+            const original = new Map(row.local?.files.map(file => [file.rel_path, file.blob_hash]));
+            if ((fresh?.files.length ?? 0) !== original.size ||
+                fresh?.files.some(file => original.get(file.rel_path) !== file.blob_hash)) throw new Error("unstable");
+        }
+    }
+    private async write(plan: DownloadPlan, guard: () => void, manual = false): Promise<void> {
         const { row, files, bytes } = plan;
+        guard();
         this.guard(row);
         if (!files.length && row.category === "plugins") {
             const id = row.unit_key.slice(8).split("#")[0];
             if (this.host.enabledPlugins().has(id)) await this.host.disablePlugin(id);
         }
+        const checkOriginal = async (path: string, relative: string): Promise<void> => {
+            const original = row.local?.files.find(file => file.rel_path === relative);
+            const stat = await this.adapter.stat(path);
+            if (original ? stat?.type !== "file" || (await hashFile(relative, new Uint8Array(await this.adapter.readBinary(path)))).blob_hash !== original.blob_hash : !!stat) throw new Error("unstable");
+        };
         const keep = new Set(files.map(file => file.rel_path));
         for (const file of files) {
             const path = destination(row.unit_key, row.category, file.rel_path, this.host.configDir());
             const segments = path.split("/"); segments.pop();
             for (let n = 1; n <= segments.length; n++) {
                 const directory = segments.slice(0, n).join("/");
-                if (!await this.adapter.stat(directory)) await this.adapter.mkdir(directory);
+                if (!await this.adapter.stat(directory)) { guard(); await this.adapter.mkdir(directory); }
             }
-            let content = bytes.get(file.rel_path)!;
-            if (row.unit_key === "root/community-plugins.json") content = preserveSelfPlugin(content, this.host.enabledPlugins().has("fast-note-sync"));
+            const content = bytes.get(file.rel_path)!;
+            await checkOriginal(path, file.rel_path);
+            guard();
             await this.adapter.writeBinary(path, Uint8Array.from(content).buffer);
         }
-        for (const file of row.local?.files ?? []) if (!keep.has(file.rel_path)) await this.adapter.remove(destination(row.unit_key, row.category, file.rel_path, this.host.configDir()));
-        if (["plugins", "themes", "other"].includes(row.category)) {
+        for (const file of row.local?.files ?? []) if (!keep.has(file.rel_path)) {
+            const path = destination(row.unit_key, row.category, file.rel_path, this.host.configDir());
+            await checkOriginal(path, file.rel_path);
+            guard();
+            await this.adapter.remove(path);
+        }
+        if (manual && ["plugins", "themes", "other"].includes(row.category)) {
             const clean = async (path: string): Promise<void> => {
                 if ((await this.adapter.stat(path))?.type !== "folder") return;
                 const listing = await this.adapter.list(path);
@@ -181,30 +307,41 @@ export class SystemOperations {
                     await clean(folder);
                 }
                 const remaining = await this.adapter.list(path);
-                if (!remaining.files.length && !remaining.folders.length) await this.adapter.rmdir(path, false);
+                if (!remaining.files.length && !remaining.folders.length) { guard(); await this.adapter.rmdir(path, false); }
             };
             await clean(unitRoot(row.unit_key, this.host.configDir()));
         }
-        if (row.category === "other" && files.length && !this.host.otherDirs().includes(row.unit_key.slice(6))) await this.host.addOtherDir(row.unit_key.slice(6));
+        if (row.category === "other" && files.length && !this.host.otherDirs().includes(row.unit_key.slice(6))) { guard(); await this.host.addOtherDir(row.unit_key.slice(6)); }
     }
     async execute(profile: number, rows: ComparisonRow[], direction: "upload" | "download", options: { batch?: boolean; versionId?: number; versionTime?: string; allRows?: ComparisonRow[] } = {}): Promise<void> {
         if (this.busy) throw new Error("An operation is already running");
+        const guard = this.host.manualGuard?.(profile) ?? (() => {});
+        guard();
         this.busy = true;
         const selected = options.batch ? batchCandidates(rows, direction) : rows;
         const action = options.versionId ? "restore" : direction;
+        const keys = selected.map(r => r.unit_key);
+        if (direction === "download" && keys.some(key => ["root/community-plugins.json", "root/appearance.json"].includes(key))) {
+            for (const row of options.allRows ?? rows) if (!row.local && row.remote?.event === "upload" &&
+                (row.unit_key.endsWith("#program") || row.category === "themes" || row.category === "snippets")) keys.push(row.unit_key);
+        }
+        const release = await locksFor(this.adapter).acquire(keys);
         try {
+            guard();
+            const protection = { guard };
             if (!selected.length) return;
             for (const row of selected) this.guard(row);
             const cancelled = (): void => { for (const row of selected) this.host.log(`${action}_cancelled`, row.unit_key); };
             if (direction === "upload") {
                 if (this.host.readOnly()) throw new Error("Read-only mode");
                 if ((options.batch || selected.some(row => !row.local)) && await this.host.confirm({ units: selected.map(r => r.unit_key), deleting: selected.filter(r => !r.local).map(r => r.unit_key), backup: [], oversized: [], unitMaxSize: this.client.unitMaxSize, readOnly: false, batch: !!options.batch }) === "cancel") { cancelled(); return; }
-                for (const row of selected) { await this.commit(profile, row, row.local ? "upload" : "delete"); this.host.log(row.local ? action : "delete_remote", row.unit_key); }
+                for (const row of selected) { const version = await this.commit(profile, row, row.local ? "upload" : "delete", protection); guard(); await this.host.completed?.(profile, row, row.local ? "upload" : "delete", version); this.host.log(row.local ? action : "delete_remote", row.unit_key); }
                 if (options.batch) this.host.log("batch_upload", selected.map(r => r.unit_key).join(", "));
                 return;
             }
             const plans: DownloadPlan[] = [];
-            for (const row of selected) plans.push(await this.fetch(row, options.versionId));
+            for (const row of selected) plans.push(await this.fetch(row, options.versionId, guard, true));
+            guard();
             const allRows = options.allRows ?? rows;
             const missing = new Map<string, MissingDependency>();
             for (const plan of plans) for (const content of plan.bytes.values()) for (const key of referencedUnits(plan.row.unit_key, content)) {
@@ -216,7 +353,7 @@ export class SystemOperations {
             if (missing.size) {
                 const choice = await this.host.dependencies([...missing.values()]);
                 if (choice === "cancel") { cancelled(); return; }
-                if (choice === "include") for (const item of missing.values()) if (item.available) plans.push(await this.fetch(allRows.find(r => r.unit_key === item.unit_key)!));
+                if (choice === "include") for (const item of missing.values()) if (item.available) plans.push(await this.fetch(allRows.find(r => r.unit_key === item.unit_key)!, undefined, guard, true));
             }
             plans.sort((a, b) => Number(a.row.category === "system") - Number(b.row.category === "system"));
             const backup: ComparisonRow[] = [];
@@ -228,21 +365,34 @@ export class SystemOperations {
             // Oversized units cannot be backed up, but overwriting them still needs a confirmation.
             const oversized = backup.filter(row => row.local!.size > this.client.unitMaxSize);
             const backable = backup.filter(row => !oversized.includes(row));
+            guard();
             if (options.versionId || backup.length || deleting.length || options.batch) {
                 const choice = await this.host.confirm({ units: plans.map(p => p.row.unit_key), deleting, backup: backable.map(r => r.unit_key), oversized: oversized.map(r => r.unit_key), unitMaxSize: this.client.unitMaxSize, readOnly: this.host.readOnly(), batch: !!options.batch,
                     restore: options.versionId ? { id: options.versionId, time: options.versionTime } : undefined });
                 if (choice === "cancel") { cancelled(); return; }
                 if (choice === "backup") {
                     if (this.host.readOnly()) throw new Error("Read-only mode");
-                    for (const row of backable) await this.commit(profile, row, "backup");
+                    for (const row of backable) await this.commit(profile, row, "backup", protection);
                 }
             }
-            // Verify the local snapshot after dialogs, before any local writes.
-            for (const plan of plans) if (plan.row.local) await this.snapshot(plan.row.local);
-            for (const plan of plans) { await this.write(plan); this.host.log(options.versionId ? "restore" : plan.files.length ? action : "delete_local", plan.row.unit_key); }
+            guard();
+            const hashes = new Map<DownloadPlan, string>();
+            for (const plan of plans) {
+                const expected = await this.prepareWrite(plan);
+                hashes.set(plan, expected === plan.files ? plan.version.unit_hash : await unitHash(expected));
+            }
+            await this.verifyDownloads(profile, plans, options.versionId);
+            for (const plan of plans) {
+                await this.write(plan, guard, true);
+                guard();
+                const restoring = plan.version.id === options.versionId;
+                await this.host.completed?.(profile, plan.row, !plan.files.length ? "delete" : restoring ? "restore" : "download", plan.version, hashes.get(plan));
+                this.host.log(restoring ? "restore" : plan.files.length ? action : "delete_local", plan.row.unit_key);
+            }
+            guard();
             await this.host.apply(plans.map(p => p.row));
             if (options.batch) this.host.log("batch_download", plans.map(p => p.row.unit_key).join(", "));
         } catch (error) { for (const row of selected) this.host.log(action, row.unit_key, error); throw error; }
-        finally { this.busy = false; }
+        finally { release(); this.busy = false; }
     }
 }

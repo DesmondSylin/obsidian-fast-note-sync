@@ -22,3 +22,6 @@ cache.clear();
 assert.notDeepEqual(await cache.get("a.txt", 1, 123, read), initial);
 assert.equal(reads, 2);
 console.log("System file hash vectors and cache invalidation passed");
+data = "a";
+assert.deepEqual(await cache.get("a.txt",1,123,read,true),initial);
+assert.equal(reads,3);

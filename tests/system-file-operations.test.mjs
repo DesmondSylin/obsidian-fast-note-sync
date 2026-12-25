@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { build } from "esbuild";
-const bundle = await build({ stdin: { contents: 'export * from "./src/lib/system_sync/operations"; export * from "./src/lib/system_sync/hasher"; export * from "./src/lib/system_sync/scanner"; export * from "./src/lib/system_sync/comparison";', resolveDir: new URL("../", import.meta.url).pathname }, bundle: true, write: false, format: "esm", platform: "browser" });
-const { SystemOperations, SystemScanner, SystemHashCache, hashFile, unitHash, compareUnits, preserveSelfPlugin, referencedUnits, destination } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString("base64")}`);
+const bundle = await build({ stdin: { contents: 'export * from "./src/lib/system_sync/locks"; export * from "./src/lib/system_sync/operations"; export * from "./src/lib/system_sync/hasher"; export * from "./src/lib/system_sync/scanner"; export * from "./src/lib/system_sync/comparison";', resolveDir: new URL("../", import.meta.url).pathname }, bundle: true, write: false, format: "esm", platform: "browser" });
+const { locksFor, SystemOperations, SystemScanner, SystemHashCache, hashFile, unitHash, compareUnits, preserveSelfPlugin, referencedUnits, destination } = await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].contents).toString("base64")}`);
 const encode = s => new TextEncoder().encode(s);
 const decode = b => new TextDecoder().decode(b);
 function harness(initial = {}, configDir = ".obsidian", archived = false) {
@@ -14,8 +14,10 @@ function harness(initial = {}, configDir = ".obsidian", archived = false) {
         async readBinary(p) { return disk.get(p).slice().buffer; }, async mkdir() {}, async rmdir() {},
         async writeBinary(p, b) { changes.push(p); disk.set(p, new Uint8Array(b)); }, async remove(p) { changes.push("delete:" + p); disk.delete(p); }
     };
+    let units = [];
     const client = { unitMaxSize: 1e7, async request(action, data) {
         calls.push([action, data]);
+        if (action === "SysUnitList") return { units };
         if (action === "SysUnitManifest") return versions.get(data.version_id);
         if (action === "SysHistoryHash") return { exists: archived };
         if (action === "SysUnitPrepare") return { session_id: "test", missing: data.files.map(f => f.blob_hash) };
@@ -31,7 +33,7 @@ function harness(initial = {}, configDir = ".obsidian", archived = false) {
         return { id, category, unit_key: key, event, current_version_id: event === "backup" ? null : id, unit_hash: hash, size: files.reduce((n, f) => n + f.size, 0) };
     }
     return { disk, changes, calls, logs, versions, dirs, remote, adapter, client, host, ops: new SystemOperations(client, adapter, host), setChoice: c => choice = c, setReadOnly: v => readOnly = v, setCorrupt: () => corrupt = true,
-        async rows(remotes, otherDirs = []) { return compareUnits(await new SystemScanner(adapter, new SystemHashCache()).scan(configDir, otherDirs), remotes, configDir, 1e7, true); } };
+        async rows(remotes, otherDirs = []) { units = remotes; return compareUnits(await new SystemScanner(adapter, new SystemHashCache()).scan(configDir, otherDirs), remotes, configDir, 1e7, true); } };
 }
 {
     const h = harness({ ".custom/themes/Foo/old.css": "old", ".custom/themes/LocalOnly/theme.css": "keep" }, ".custom");
@@ -51,7 +53,16 @@ for (const mode of ["cancel", "corrupt", "path"]) {
 }
 {
     const h = harness({ ".obsidian/snippets/a.css": "local" }); h.setChoice("backup");
-    await h.ops.execute(1, await h.rows([]), "download");
+    const units = [];
+    const request = h.client.request;
+    h.client.request = async (action, data) => {
+        if (action === "SysUnitCommit" && data.event === "backup") {
+            units.push({ id: 1, unit_key: data.unit_key, category: data.category, current_version_id: null, event: null });
+        }
+        return request(action, data);
+    };
+    await h.ops.execute(1, await h.rows(units), "download");
+    assert.equal(units.length, 1);
     assert.equal(h.disk.size, 0); assert.equal(h.calls.find(([a]) => a === "SysUnitCommit")[1].event, "backup");
 }
 for (const mode of ["single", "batch", "delete", "restore"]) {
@@ -217,3 +228,15 @@ for (const archived of [true, false]) for (const restore of [true, false]) {
     }
 }
 console.log("System operations: oversized units are confirmed and excluded from backup");
+for(const mode of ["single","batch","parent","restore","dependency"]){
+    const h=harness();
+    const data=await h.remote("plugins/foo#data","plugins",{"data.json":"{}"});
+    const code=await h.remote("plugins/foo#program","plugins",{"main.js":"a","manifest.json":"{}"});
+    const config=await h.remote("root/community-plugins.json","system",{"community-plugins.json":'["foo"]'});
+    const rows=await h.rows([data,code,config]);
+    const release=await locksFor(h.adapter).acquire([mode==="dependency"?code.unit_key:data.unit_key]);
+    const pending=h.ops.execute(1,mode==="dependency"?[rows[2]]:rows.slice(0,mode==="parent"?2:1),"download",{allRows:rows,batch:mode==="batch",versionId:mode==="restore"?data.id:undefined});
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(h.calls.length,0);
+    release();await pending;assert.ok(h.changes.length);
+}

@@ -36,9 +36,9 @@ export function Time({ side, value }: { side: "local" | "remote"; value: number 
     </span>;
 }
 
-/** Appearance only for now: the state never leaves the page. */
-export function Switch({ label, checked, disabled, onToggle }: { label: string; checked: boolean; disabled: boolean; onToggle: () => void }): React.ReactElement {
-    return <button type="button" role="switch" className="fns-system-switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={onToggle}>
+
+export function Switch({ focus, id, label, checked, disabled, onToggle }: { focus: FocusRegistry; id: string; label: string; checked: boolean; disabled: boolean; onToggle: () => void }): React.ReactElement {
+    return <button type="button" role="switch" data-focus={id} ref={focus.ref(id)} className="fns-system-switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={onToggle}>
         <span className="fns-system-switch-track" aria-hidden="true"><span /></span>
     </button>;
 }
@@ -52,10 +52,10 @@ export function Segmented<T extends string>({ label, value, choices, onChange, f
     </div>;
 }
 
-export function ItemRow({ item, name, checked, selected, unitMaxSize, focus, onToggle, onOpen }: { item: Item; name: string; checked: boolean; selected: boolean; unitMaxSize: number; focus: FocusRegistry; onToggle: () => void; onOpen: () => void }): React.ReactElement {
+export function ItemRow({ autoReason, autoStatus, item, name, checked, selected, unitMaxSize, focus, onToggle, onOpen }: { autoReason: string; autoStatus: string; item: Item; name: string; checked: boolean; selected: boolean; unitMaxSize: number; focus: FocusRegistry; onToggle: () => void; onOpen: () => void }): React.ReactElement {
     const reason = reasonText(item.rows, unitMaxSize);
     return <li className={`fns-system-item${selected ? " is-selected" : ""}`}>
-        <Switch label={t("auto_sync_label", { name })} checked={checked} disabled={!!reason} onToggle={onToggle} />
+        <Switch focus={focus} id={`auto:${item.key}`} label={[t("auto_sync_label", { name }), autoReason, autoStatus].filter(Boolean).join(" · ")} checked={checked} disabled={!checked && !!autoReason} onToggle={onToggle} />
         <button type="button" className="fns-system-item-main" data-focus={`row:${item.key}`} ref={focus.ref(`row:${item.key}`)} aria-current={selected ? "true" : undefined} onClick={onOpen}>
             <span className="fns-system-item-text">
                 <span className="fns-system-item-head"><span className="fns-system-name">{name}</span><Status state={item.state} /></span>
@@ -63,6 +63,7 @@ export function ItemRow({ item, name, checked, selected, unitMaxSize, focus, onT
                     {item.local && <Time side="local" value={item.local.time} />}
                     {item.remote && <Time side="remote" value={item.remote.time} />}
                 </span>
+                {(autoReason || autoStatus) && <small role="status">{[autoStatus, autoReason].filter(Boolean).join(" · ")}</small>}
                 {reason && <span className="fns-system-reason">{reason}</span>}
             </span>
             <Icon name="chevron-right" />

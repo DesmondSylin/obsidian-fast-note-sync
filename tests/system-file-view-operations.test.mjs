@@ -280,12 +280,12 @@ for (const historyHash of [false, true]) {
 
 // ---- history restores end to end ----
 /** Restores through the page and returns the row status afterwards. */
-async function restore({ local, seed, open }) {
+async function restore({ local, seed, open, auto }) {
     const vault = memoryVault(local ? { ".obsidian/snippets/a.css": local } : {});
     const server = fakeServer(lib);
     await seed(server);
     resetGlobals();
-    const view = await mount(lib, { server, vault });
+    const view = await mount(lib, { server, vault, auto });
     await open(view);
     return view;
 }
@@ -312,18 +312,22 @@ const deletedUnit = async server => {
 }
 // Choosing "delete local" on a deletion version removes only the local file.
 {
-    const view = await restore({ local: "local", seed: deletedUnit, open: async view => {
+    const view = await restore({ auto:true, local: "local", seed: deletedUnit, open: async view => {
         await view.click("category:snippets");
         await view.click("row:snippets/a.css");
         await view.click("history");
     } });
     await view.click("version:900");
+    const sync=view.plugin.systemCoordinator;
+    await sync.enable("snippets/a.css",async()=>"upload");
+    assert.ok(sync.units.has("snippets/a.css"));
     await view.click("delete-local");
     assert.match(dialog().text, /restore_delete/);
     await dialog().choose("system_sync.restore_without_backup");
     assert.equal(view.vault.disk.size, 0);
     assert.deepEqual(sent(view), []);
     assert.equal(view.server.units[0].current_version_id, 900, "remote is unchanged");
+    assert.ok(!sync.units.has("snippets/a.css"));sync.dispose();
     await view.unmount();
 }
 // A backup-only unit can be brought back.
@@ -362,3 +366,30 @@ const deletedUnit = async server => {
 }
 
 console.log("System sync view operations: batches, confirmation dialogs and restores passed");
+for (const mode of ["upload","download","readonly","stale"]){
+    resetGlobals();
+    const server=fakeServer(lib),key="snippets/a.css",path=".obsidian/"+key;
+    const vault=memoryVault({[path]:"local"});
+    await server.unit(key,{"a.css":"remote"});
+    const view=await mount(lib,{server,vault,auto:true,readOnly:mode==="readonly"});
+    const auto=view.plugin.systemCoordinator;
+    auto.units.set(key,{phase:"idle",base:{local:"base",remote:"base",version:1}});
+    await auto.refresh();await auto.refresh();
+    await view.click("auto-later");
+    assert.equal(globalThis.dialogs.length,0);
+    assert.equal(globalThis.notices.filter(n=>n.includes("auto_conflict")).length,1);
+    await view.click("auto-later");
+    if(mode==="upload"){
+        await view.click("keep:"+key);assert.equal(auto.units.get(key).phase,"waiting");
+    }else{
+        if(mode==="readonly")assert.ok(view.get("keep:"+key).props.disabled);
+        await view.click("take:"+key);
+        assert.equal(auto.units.get(key).phase,"backup");
+        await auto.refresh();await view.click("auto-later");await view.click("auto-later");
+        assert.equal(globalThis.notices.filter(n=>n.includes("auto_backup")).length,1);
+        if(mode==="stale")vault.disk.set(path,new TextEncoder().encode("later"));
+        await view.click("skip:"+key);
+        assert.equal(decode(vault.disk.get(path)),mode==="stale"?"later":"remote");
+    }
+    await view.unmount();auto.dispose();
+}

@@ -231,3 +231,23 @@ for (const order of ["auth-first", "capability-first"]) {
 }
 
 console.log("System sync view state: loading, errors, connection, read-only, processing and profiles passed");
+{
+    const view=await scenario({auto:true,profiles:[{id:1,name:"a"},{id:2,name:"b"}],seed:async s=>{
+        await s.unit("snippets/b.css",{"b.css":"b"});
+    }});
+    const auto=view.plugin.systemCoordinator;
+    auto.store.save(2,new Map(["a","b"].map(k=>["snippets/"+k+".css",{phase:"idle"}])));
+    await view.click("switcher");await view.click("choose:2");
+    assert.equal(auto.profile,2);
+    assert.ok(view.query("keep:snippets/a.css"));
+    assert.ok(!view.query("keep:snippets/b.css"));
+    assert.ok(view.query("take:snippets/b.css"));
+    await view.click("auto-later");
+    assert.equal(view.vault.writes.length,0);
+    await view.unmount();auto.dispose();
+    const again=await mount(lib,{server:view.server,vault:view.vault,storage:view.storage,auto:true});
+    assert.ok(again.query("take:snippets/b.css"));
+    await again.click("off:snippets/b.css");
+    assert.equal(again.plugin.systemCoordinator.units.size,1);
+    await again.unmount();again.plugin.systemCoordinator.dispose();
+}

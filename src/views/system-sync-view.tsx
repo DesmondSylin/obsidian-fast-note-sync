@@ -1,21 +1,21 @@
+import { AutoStore, type AutoUnit } from "../lib/system_sync/auto-state";
+import { operationHost } from "./system-host";
 import { App, ItemView, Notice, Platform, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
-import type FastSync from "../main";
 import { SystemHashCache } from "../lib/system_sync/hasher";
 import { SystemScanner, type SystemCategory } from "../lib/system_sync/scanner";
 import { compareUnits, markDesktopOnly, type ComparisonRow, type RemoteUnit } from "../lib/system_sync/comparison";
-import { SystemOperations, type OperationHost, type OperationPlan } from "../lib/system_sync/operations";
-import { SystemApplier } from "../lib/system_sync/applier";
-import { getConfigSyncCustomDirs, parseRules } from "../lib/utils/helpers";
-import { SyncLogManager } from "../lib/sync/sync_log_manager";
+import { SystemOperations, type OperationPlan } from "../lib/system_sync/operations";
+import { getConfigSyncCustomDirs } from "../lib/utils/helpers";
+import type FastSync from "../main";
 import type { AppWithInternal } from "../lib/utils/types";
 import { CategoryList, CategoryNav, Icon, ItemRow, Message, Segmented, t } from "./system-sync/components";
 import { ask, askName, type DialogBody, type DialogChoice } from "./system-sync/dialog";
 import { DeletedPage, History, type BackupTime, type HistoryState, type HistoryTab, type HistoryVersion } from "./system-sync/history";
 import { useFocusRegistry, useWide } from "./system-sync/hooks";
 import { ItemPanel } from "./system-sync/item-panel";
-import { batch, formatSize, formatTime, groupRows, itemKey, itemName, part, restrictions, type Direction, type Scope } from "./system-sync/model";
+import { batch, formatSize, formatTime, groupRows, itemKey, itemName, part, restrictions, type Direction, type Item, type Scope } from "./system-sync/model";
 import { ProfileManager, ProfileSwitcher, type Profile } from "./system-sync/profiles";
 
 export const SYSTEM_SYNC_VIEW = "fns-system-sync";
@@ -31,7 +31,7 @@ type Filter = "differences" | "all";
 const errorText = (cause: unknown): string => cause instanceof Error ? cause.message : String(cause);
 
 /** One dialog covers the overwrite/delete/restore confirmation and the backup choice. */
-async function confirmPlan(app: App, plan: OperationPlan): Promise<"backup" | "continue" | "cancel"> {
+async function confirmPlan(app: App, plan: OperationPlan, hint?: string): Promise<"backup" | "continue" | "cancel"> {
     const restore = plan.restore;
     const canBackup = plan.backup.length > 0 && !plan.readOnly;
     const unsaved = plan.backup.length + plan.oversized.length > 0;
@@ -39,6 +39,7 @@ async function confirmPlan(app: App, plan: OperationPlan): Promise<"backup" | "c
     const body: DialogBody[] = [];
     if (restore) body.push({ text: t(plan.deleting.length ? "restore_delete" : "restore_replace", { units }) });
     else body.push({ list: plan.units });
+    if (restore && hint && !plan.deleting.length) body.push({ text: hint });
     if (plan.deleting.length) body.push({ text: t("delete_warning"), list: plan.deleting });
     if (plan.backup.length) body.push({ text: t("backup_warning"), list: plan.backup });
     if (plan.oversized.length) body.push({ text: t("oversized_warning", { limit: formatSize(plan.unitMaxSize) }), list: plan.oversized });
@@ -82,10 +83,13 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
     }, [client, plugin]);
     const connection = React.useSyncExternalStore(subscribe, (): Connection => !plugin.websocket.isAuth ? "offline" : client.supported ? "ready" : "unsupported");
 
-    const storageKey = `fns-system-profile:${plugin.settings.api}:${plugin.settings.vault}`;
+    const auto = plugin.systemCoordinator;
+    React.useSyncExternalStore(auto?.subscribe ?? (() => () => {}), auto?.snapshot ?? (() => 0));
+    const store = auto?.store ?? new AutoStore(app, plugin.settings.api, client.accountId, plugin.settings.vault);
+    const storageKey = store.scope;
     const [profiles, setProfiles] = React.useState<Profile[]>([]);
     const [profilesStatus, setProfilesStatus] = React.useState<LoadStatus>("idle");
-    const [profile, setProfile] = React.useState<number>(() => Number(app.loadLocalStorage(storageKey)) || 0);
+    const [profile, setProfile] = React.useState<number>(() => store.selected);
     const [rows, setRows] = React.useState<ComparisonRow[]>([]);
     const [rowsStatus, setRowsStatus] = React.useState<LoadStatus>("idle");
     const [loadError, setLoadError] = React.useState("");
@@ -99,8 +103,15 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
     const [switcher, setSwitcher] = React.useState(false);
     const [running, setRunning] = React.useState(0);
     const [error, setError] = React.useState("");
-    // Appearance only: never stored, never passed to the operations layer.
-    const [autoSync, setAutoSync] = React.useState<Record<string, boolean>>({});
+    const [reasons, setReasons] = React.useState<Record<string, string>>({});
+    const enabled = auto?.profile === profile && client.autoSupported ? auto.units : new Map<string, AutoUnit>();
+    const autoKey = (item: Item): string => item.category === "plugins" ? item.key + "#data" : item.key;
+    const historyHint = (key: string): string => {
+        const state = auto?.profile === profile && client.autoSupported ? auto.units.get(key) : undefined;
+        if (!state) return t("history_hint");
+        return [t("auto_restore"), plugin.settings.readonlySyncEnabled ? t("readonly_notice") : "",
+            plugin.settings.manualSyncEnabled || !["idle", "waiting"].includes(state.phase) ? t("auto_paused") : ""].filter(Boolean).join(" ");
+    };
     const [backupTimes, setBackupTimes] = React.useState<Record<string, BackupTime>>({});
     const busy = running > 0;
 
@@ -116,34 +127,20 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
 
     const cache = React.useMemo(() => new SystemHashCache(), []);
     const scanner = React.useMemo(() => new SystemScanner(app.vault.adapter, cache), [app, cache]);
-    const host = React.useMemo<OperationHost>(() => ({
-        clientName: () => { const name = plugin.localStorageManager.getMetadata("clientName"); return typeof name === "string" ? name : ""; }, configDir: () => app.vault.configDir, otherDirs: () => getConfigSyncCustomDirs(plugin), readOnly: () => plugin.settings.readonlySyncEnabled, mobile: () => Platform.isMobile,
-        enabledPlugins: () => { if (!app.plugins) throw new Error(t("reload_needed")); return app.plugins.enabledPlugins; },
-        async disablePlugin(id) { if (!app.plugins) throw new Error(t("reload_needed")); await app.plugins.disablePlugin(id); },
-        async addOtherDir(path) { const rules = parseRules(plugin.settings.configSyncOtherDirs); if (!rules.some(rule => rule.pattern === path)) { rules.push({ pattern: path, caseSensitive: true }); plugin.settings.configSyncOtherDirs = JSON.stringify(rules); await plugin.saveSettings(); } },
-        confirm: plan => confirmPlan(app, plan),
+    const host = React.useMemo(() => operationHost(plugin, {
+        confirm: plan => confirmPlan(app, plan, plan.restore ? historyHint(plan.units[0]) : undefined),
         async dependencies(missing) {
             const answer = await ask(app, t("dependencies"), [{ list: missing.map(item => `${item.unit_key}${item.available ? "" : ` — ${t("unavailable")}`}`) }],
                 [{ label: t("include_dependencies"), style: "primary" }, { label: t("download_anyway") }, { label: t("cancel") }]);
             return answer === 0 ? "include" : answer === 1 ? "continue" : "cancel";
         },
-        async apply(units) {
-            const applier = new SystemApplier({
-                currentTheme: () => app.customCss?.theme ?? "", enabledPlugins: () => app.plugins?.enabledPlugins ?? new Set(),
-                readSnippets: async () => { if (!app.customCss) throw new Error("Unavailable"); await app.customCss.readSnippets(); },
-                setTheme: async name => { if (!app.customCss) throw new Error("Unavailable"); await app.customCss.setTheme(name); },
-                disablePlugin: async id => { if (!app.plugins) throw new Error("Unavailable"); await app.plugins.disablePlugin(id); },
-                enablePlugin: async id => { if (!app.plugins) throw new Error("Unavailable"); await app.plugins.loadManifests(); await app.plugins.enablePlugin(id); },
-                reloadApp: () => { if (!app.commands) throw new Error(t("reload_needed")); app.commands.executeCommandById("app:reload"); },
-            }, async (plugins, reload) => {
+        prompt: async (plugins, reload) => {
                 const answer = await ask(app, t("apply"), [{ list: plugins }, ...(reload ? [{ text: t("reload_needed") }] : [])],
                     [...(plugins.length ? [{ label: t("reload_plugins"), style: "primary" as const }] : []), { label: t("reload_app") }, { label: t("later") }]);
                 return { plugins: plugins.length && answer === 0 ? plugins : [], reloadApp: answer === (plugins.length ? 1 : 0) };
-            });
-            await applier.apply(units);
         },
-        log(action, unit, cause) { SyncLogManager.getInstance().addLog(action === "upload" ? "send" : "receive", `System ${action}`, cause ? (cause instanceof Error ? cause.message : JSON.stringify(cause)) : t("success"), cause ? "error" : "success", unit); },
-    }), [app, plugin]);
+    }), [app, plugin, profile, auto?.profile, client.autoSupported]);
+    host.completed = plugin.systemCoordinator?.completed;
     const operations = React.useMemo(() => new SystemOperations(client, app.vault.adapter, host), [client, app, host]);
 
     const clearContent = (): void => { historyRequest.current++; setRows([]); setRowsStatus("idle"); setSelected(null); setHistory(null); setLoadError(""); };
@@ -159,8 +156,12 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
         const response = await client.request("SysProfileList").catch((cause: unknown) => failed(cause, setProfilesStatus));
         if (stale()) return;
         const items = (response.profiles ?? []) as unknown as Profile[]; setProfiles(items); setProfilesStatus("ready");
+        if (client.autoSupported && auto) {
+            const validated = store.validate(items);
+            if (validated !== selectedProfile) { setProfile(validated); clearContent(); return; }
+        }
         if (!items.some(item => item.id === selectedProfile)) {
-            setProfile(0); app.saveLocalStorage(storageKey, null); clearContent();
+            setProfile(0); store.select(0); clearContent();
             if (selectedProfile) setError(t("select_profile"));
             return;
         }
@@ -182,6 +183,25 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
                 if (bytes && (JSON.parse(new TextDecoder().decode(bytes)) as { isDesktopOnly?: boolean }).isDesktopOnly) desktopKeys.push(row.unit_key);
             }
             markDesktopOnly(compared, desktopKeys, Platform.isMobile);
+            const blocked: Record<string, string> = {};
+            for (const item of groupRows(compared).overview.flatMap(group => group.all)) {
+                const key = autoKey(item);
+                const row = item.rows.find(r => r.unit_key === key);
+                if (!client.autoSupported) blocked[key] = "unsupported_title";
+                else if (row?.writeBlocked) blocked[key] = "auto_path";
+                else if (row?.tooLarge || (row?.remote?.size ?? 0) > client.unitMaxSize) blocked[key] = "auto_size";
+                else if (item.category === "plugins") {
+                    const program = item.rows.find(r => r.unit_key.endsWith("#program"))?.local;
+                    if (!["main.js", "manifest.json"].every(name => program?.files.some(f => f.rel_path === name))) blocked[key] = "auto_install";
+                    else try {
+                        const raw = await app.vault.adapter.readBinary(app.vault.configDir + "/" + item.key + "/manifest.json");
+                        const manifest = JSON.parse(new TextDecoder().decode(raw)) as { id: string; isDesktopOnly?: boolean };
+                        if (manifest.id !== item.name) blocked[key] = "auto_install";
+                        else if (Platform.isMobile && manifest.isDesktopOnly) blocked[key] = "reason_desktop";
+                    } catch { blocked[key] = "auto_install"; }
+                }
+            }
+            if (!stale()) setReasons(blocked);
             return compared;
         };
         const compared = await compare().catch((cause: unknown) => failed(cause, setRowsStatus));
@@ -203,6 +223,12 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
         else { setProfiles([]); setProfilesStatus("idle"); setSwitcher(false); setError(""); }
     }, [profile, connection, storageKey]);
 
+    React.useEffect(() => {
+        if (auto && connection === "ready" && client.autoSupported && auto.profile !== profile && auto.profile === store.selected) setProfile(auto.profile);
+    }, [auto?.profile, storageKey, connection]);
+    React.useEffect(() => {
+        if (auto?.completedRevision && profile && profile === auto.profile) void refresh(profile, true).catch(() => {});
+    }, [auto?.completedRevision]);
     const groups = React.useMemo(() => groupRows(rows), [rows]);
     const readOnly = host.readOnly();
     const category: SystemCategory | null = screen.name === "category" ? screen.category : screen.name === "home" && wide ? "plugins" : null;
@@ -265,7 +291,17 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
     const closeHistory = (): void => { historyRequest.current++; setHistory(null); };
 
     const perform = (trigger: string, chosen: ComparisonRow[], direction: Direction, options: { batch?: boolean; versionId?: number; versionTime?: string } = {}): void => {
-        void run(async () => { await operations.execute(profile, chosen, direction, { ...options, allRows: rows }); await refresh(profile, true); })
+        void run(async () => {
+            const started = scope.current;
+            try {
+                await operations.execute(profile, chosen, direction, { ...options, allRows: rows });
+            } catch (error) {
+                if (!(error instanceof Error) || error.message !== "unstable") throw error;
+                if (scope.current === started) await refresh(profile, true);
+                throw new Error(t("download_changed"));
+            }
+            if (scope.current === started) await refresh(profile, true);
+        })
             .finally(() => focus.request(trigger, "panel-title", "history-title", "title"));
     };
     const recalculate = (): void => { void run(() => refresh(profile, true)).finally(() => focus.request("recalculate", "title")); };
@@ -275,7 +311,9 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
         if (id === profile) { focus.request("switcher", "title"); return; }
         // The switcher stays disabled while the next profile loads; restore focus after that.
         focusAfterLoad.current = ["switcher", "title"];
-        setProfile(id); app.saveLocalStorage(storageKey, id); setSearch(""); clearContent();
+        const select = (): void => { setProfile(id); setSearch(""); clearContent(); };
+        if (auto && client.autoSupported) void run(async () => { await auto.select(id); select(); });
+        else { store.select(id); select(); }
     };
     const saveName = async (action: string, payload: Record<string, unknown>): Promise<Record<string, unknown> | string> => {
         try { return await client.request(action, payload); }
@@ -339,10 +377,23 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
         setSelected(null);
         focus.request(`row:${key}`, "title");
     };
-    const toggleAutoSync = (key: string): void => {
-        const id = `${profile}:${key}`;
-        setAutoSync(old => ({ ...old, [id]: !old[id] }));
-        new Notice(t("auto_sync_pending"));
+    const toggleAutoSync = (item: Item): void => {
+        const key = autoKey(item);
+        if (!auto) return;
+        if (enabled.has(key)) { auto.off(key); return; }
+        if (busy || reasons[key]) return;
+        void run(() => auto.enable(key, async () => {
+            const choices: Direction[] = readOnly ? ["download"] : ["upload", "download"];
+            const answer = await ask(app, t("auto_first"), [{ text: key }], [
+                ...choices.map(value => ({ label: t("auto_" + value) })), { label: t("cancel") },
+            ]);
+            return choices[answer];
+        })).finally(() => focus.request("auto:" + item.key, "title"));
+    };
+    const status = (item: Item): string => {
+        const unit = enabled.get(autoKey(item));
+        return [item.category === "plugins" ? t("auto_data") : "", unit ?
+            t("auto_" + (plugin.settings.manualSyncEnabled ? "paused" : ["upload", "download"].includes(unit.phase) ? "transfer" : unit.reason ?? unit.phase)) : ""].filter(Boolean).join(" · ");
     };
     const escape = (handler: () => void) => (event: React.KeyboardEvent): void => {
         if (event.key !== "Escape") return;
@@ -401,8 +452,8 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
         {visible.length > 0 ? <div>
             <p className="fns-system-muted fns-system-caption">{t("auto_sync")}</p>
             <ul className="fns-system-list">{visible.map(item => <ItemRow key={item.key} item={item} name={item.name} unitMaxSize={client.unitMaxSize} focus={focus}
-                checked={!!autoSync[`${profile}:${item.key}`]} selected={wide && item.key === selected}
-                onToggle={() => toggleAutoSync(item.key)} onOpen={() => openItem(item.key)} />)}</ul>
+                checked={enabled.has(autoKey(item))} autoStatus={status(item)} autoReason={reasons[autoKey(item)] ? t(reasons[autoKey(item)]) : ""} selected={wide && item.key === selected}
+                onToggle={() => toggleAutoSync(item)} onOpen={() => openItem(item.key)} />)}</ul>
         </div> : search ? <Message title={t("search_empty", { query: search })}>
             <button type="button" data-focus="clear-search" onClick={() => { setSearch(""); focus.request("search", "title"); }}>{t("clear_search")}</button>
         </Message> : !group.all.length ? <Message title={t("category_empty")} /> : <Message title={t("category_equal_title", { category: t(group.category) })} hint={t("category_equal_hint")}>
@@ -414,7 +465,7 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
     const manageView = <ProfileManager profiles={profiles} current={profile} readOnly={readOnly} busy={busy} focus={focus}
         onCreate={() => createProfile("create")} onRename={renameProfile} onDelete={deleteProfile} />;
 
-    const historyView = history && historyRow && <History key={history.unitKey} name={itemName(historyRow)} state={history} focus={focus} busy={busy}
+    const historyView = history && historyRow && <History hint={historyHint(historyRow.unit_key)} key={history.unitKey} name={itemName(historyRow)} state={history} focus={focus} busy={busy}
         tabs={historyRow.category === "plugins" ? (["data", "program"] as const).map((value): HistoryTab => {
             const unitKey = `${itemKey(historyRow)}#${value}`;
             return { value, unitKey, disabled: !rows.some(row => row.unit_key === unitKey && row.remote?.id) };
@@ -437,7 +488,35 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
         }}
         onClose={wide ? undefined : closePanel} />;
 
+    const [later, setLater] = React.useState("");
+    const decisions = [...enabled].filter(([, u]) => ["switch", "conflict", "first", "backup", "incomplete", "blocked", "missing", "failed"].includes(u.phase));
+    const decisionKey = JSON.stringify([profile, decisions.map(([key, u]) => [key, u.phase, u.seen])]);
     const banners = connection === "ready" && <>
+        {decisions.length > 0 && <button type="button" data-focus="auto-later" onClick={() => setLater(later === decisionKey ? "" : decisionKey)}>
+            {later === decisionKey ? t("auto_review") : t("later")} ({decisions.length})
+        </button>}
+        {auto && later !== decisionKey && decisions.length > 0 && <div className="fns-system-decisions">
+        {decisions.some(([, u]) => u.phase === "switch") && <p>{t("auto_switch")}</p>}
+        {decisions.map(([key, unit]) => {
+            const pair = unit.seen;
+            const backup = unit.phase === "backup";
+            const choose = (direction: Direction, save?: boolean): void => {
+                if (pair) void run(() => auto.resolve(key, pair, direction, save));
+            };
+            return <div key={key} className="fns-system-banner">
+                <strong>{key} · {t("auto_" + (unit.reason ?? unit.phase))}</strong>
+                {pair && ["switch", "conflict", "first"].includes(unit.phase) && <>
+                    {pair.local && <button disabled={busy || readOnly} data-focus={"keep:" + key} onClick={() => choose("upload")}>{t("auto_upload")}</button>}
+                    {pair.remote && <button disabled={busy} data-focus={"take:" + key} onClick={() => choose("download")}>{t("auto_download")}</button>}
+                </>}
+                {backup && <>
+                    {!readOnly && <button disabled={busy} data-focus={"backup:" + key} onClick={() => choose("download", true)}>{t("backup_continue")}</button>}
+                    <button disabled={busy} data-focus={"skip:" + key} onClick={() => choose("download", false)}>{t("without_backup")}</button>
+                </>}
+                <button data-focus={"off:" + key} onClick={() => auto.off(key)}>{t("auto_off")}</button>
+            </div>;
+        })}
+        </div>}
         {readOnly && <p className="fns-system-banner">{t("readonly_notice")}</p>}
         {busy && rowsStatus === "ready" && <p className="fns-system-banner" role="status">{t("processing")}</p>}
         {error && <p className="fns-system-banner is-error" role="alert">{error}</p>}

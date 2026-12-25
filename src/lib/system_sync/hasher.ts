@@ -48,9 +48,9 @@ export class SystemHashCache {
 
     clear(): void { this.entries.clear(); this.generation++; }
 
-    async get(path: string, size: number, mtime: number, read: () => Promise<ArrayBuffer>): Promise<FileHashes> {
+    async get(path: string, size: number, mtime: number, read: () => Promise<ArrayBuffer>, force = false): Promise<FileHashes> {
         const cached = this.entries.get(path);
-        if (cached?.size === size && cached.mtime === mtime) return { ...cached.hashes };
+        if (!force && cached?.size === size && cached.mtime === mtime) return { ...cached.hashes };
         const generation = this.generation;
         const hashes = await hashFile(path, new Uint8Array(await read()));
         if (generation === this.generation) this.entries.set(path, { size, mtime, hashes });
