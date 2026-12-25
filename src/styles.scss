@@ -2946,6 +2946,22 @@ body .suggestion-container {
   }
 }
 
+.fns-version-check {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 10px;
+  color: var(--text-muted);
+  font-size: 0.9em;
+}
+
+.fns-version-check-error {
+  color: var(--text-error);
+  overflow-wrap: anywhere;
+}
+
 .fns-version-uptodate {
   display: flex;
   align-items: center;
@@ -4742,7 +4758,8 @@ body:not(.is-mobile) :is(.mod-root, .mod-right-split) .view-content.fns-system-v
       margin-bottom: 8px;
     }
 
-    strong {
+    strong,
+    span {
       width: 100%;
     }
 

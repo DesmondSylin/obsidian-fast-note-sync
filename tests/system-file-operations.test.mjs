@@ -240,3 +240,24 @@ for(const mode of ["single","batch","parent","restore","dependency"]){
     assert.equal(h.calls.length,0);
     release();await pending;assert.ok(h.changes.length);
 }
+// The host learns what a download really altered, although the whole unit is rewritten.
+{
+    const root = ".obsidian/plugins/foo/";
+    const h = harness({ [root + "data.json"]: "old", [root + "same.json"]: "same", [root + "gone.json"]: "x" });
+    const r = await h.remote("plugins/foo#data", "plugins", { "data.json": "new", "same.json": "same", "added.json": "y" });
+    await h.ops.execute(1, await h.rows([r]), "download");
+    assert.ok(h.changes.includes(root + "same.json"));
+    assert.deepEqual(h.calls.find(([a]) => a === "apply")[1], [{ category: "plugins", unit_key: "plugins/foo#data", changed: ["data.json", "added.json"], removed: ["gone.json"] }]);
+}
+for (const [before, after, startupOnly] of [
+    ['{"cssTheme":"A"}', '{"cssTheme":"B"}', false],
+    ['{"enabledCssSnippets":["a"]}', '{"enabledCssSnippets":["b"]}', true],
+    ["broken", "{}", true],
+    [undefined, '{"enabledCssSnippets":["b"]}', true],
+]) {
+    const h = harness(before === undefined ? {} : { ".obsidian/appearance.json": before });
+    const r = await h.remote("root/appearance.json", "system", { "appearance.json": after });
+    await h.ops.execute(1, await h.rows([r]), "download");
+    assert.deepEqual(h.calls.find(([a]) => a === "apply")[1], [{ category: "system", unit_key: "root/appearance.json", changed: ["appearance.json"], removed: [], startupOnly }]);
+}
+console.log("System operations: altered files reported to the host");

@@ -1,4 +1,5 @@
 import { compareCustom } from "../lib/plugin_version";
+import { findPluginUpdates, type PluginUpdate } from "../lib/plugin_install";
 import { App, Modal, MarkdownRenderer, Component } from "obsidian";
 import { createRoot, Root } from "react-dom/client";
 import * as React from "react";
@@ -52,11 +53,16 @@ const AboutView = ({ plugin, type, closeModal }: { plugin: FastSync; type: 'plug
     const { plugin: pluginInfo, server: serverInfo } = versionData;
 
     const pluginCurrent = pluginInfo.current;
-    const pluginNew = pluginInfo.latest;
-    const pluginIsNew = pluginInfo.isNew;
-    const pluginNewChangelog = pluginInfo.newChangelog;
+    // A manual check stays in this window: it is newer than what the service announced and
+    // must not be cleared by the next ClientInfo message.
+    const [checked, setChecked] = React.useState<PluginUpdate[] | null>(null);
+    const [isChecking, setIsChecking] = React.useState(false);
+    const [checkError, setCheckError] = React.useState("");
+    const pluginNew = checked ? checked[0]?.version ?? "" : pluginInfo.latest;
+    const pluginIsNew = checked ? checked.length > 0 : pluginInfo.isNew;
+    const pluginNewChangelog = checked ? checked[0]?.changelogContent ?? "" : pluginInfo.newChangelog;
     const pluginCurrentChangelog = pluginInfo.currentChangelog;
-    const pluginHistory = pluginInfo.history;
+    const pluginHistory = checked ? checked.slice(1) : pluginInfo.history;
 
     const serverCurrent = serverInfo.current;
     const serverNew = serverInfo.latest;
@@ -105,12 +111,26 @@ const AboutView = ({ plugin, type, closeModal }: { plugin: FastSync; type: 'plug
         }
     };
 
+    const handlePluginCheck = async () => {
+        setIsChecking(true);
+        setCheckError("");
+        try {
+            const found = await findPluginUpdates(pluginCurrent);
+            if (isMounted.current) setChecked(found);
+        } catch (e) {
+            dumpError("Check plugin update error:", e);
+            if (isMounted.current) setCheckError($("ui.version.check_fail") + ": " + (e instanceof Error ? e.message : String(e)));
+        } finally {
+            if (isMounted.current) setIsChecking(false);
+        }
+    };
+
     const handlePluginUpgrade = async () => {
         setIsUpgrading(true);
         try {
             const installed = await plugin.versionManager.upgradePlugin((status) => {
                 if (isMounted.current) setUpgradeStatus(status);
-            }, abortControllerRef.current?.signal);
+            }, abortControllerRef.current?.signal, checked?.[0]?.version);
 
             if (installed && isMounted.current) {
                 closeModal();
@@ -140,6 +160,7 @@ const AboutView = ({ plugin, type, closeModal }: { plugin: FastSync; type: 'plug
                         history={pluginHistory}
                         canUpgrade={pluginIsNew}
                         onUpgrade={() => { void handlePluginUpgrade(); }}
+                        check={{ busy: isChecking, done: checked !== null, error: checkError, onCheck: () => { void handlePluginCheck(); } }}
                         isUpgrading={isUpgrading}
                         status={upgradeStatus}
                         app={plugin.app}
@@ -233,12 +254,12 @@ const ChangelogHistoryItem = ({
 };
 
 const VersionItem = ({
-    title, current, latest, isNew, changelog, history, canUpgrade, onUpgrade, isUpgrading, status, isPlugin, app
+    title, current, latest, isNew, changelog, history, canUpgrade, onUpgrade, isUpgrading, status, isPlugin, app, check
 }: {
     title: string; current: string; latest: string; isNew: boolean; changelog?: string;
     history?: { version: string; changelogContent: string }[];
     canUpgrade?: boolean; onUpgrade?: () => void; isUpgrading?: boolean; status?: string; isPlugin: boolean;
-    app: App;
+    app: App; check?: { busy: boolean; done: boolean; error: string; onCheck: () => void };
 }) => {
     const [firstHistoryOpen, setFirstHistoryOpen] = React.useState(false);
     const containerRef = React.useRef<HTMLDivElement>(null);
@@ -275,13 +296,23 @@ const VersionItem = ({
                             <span className="fns-version-number fns-new-v">v{latest}</span>
                         </div>
                     ) : (
-                        !canUpgrade && (
+                        !canUpgrade && !check?.error && (
                             <div className="fns-version-uptodate">
                                 <span className="fns-icon-check">✓</span> {$("ui.version.up_to_date")}
                             </div>
                         )
                     )}
                 </div>
+                {check && (
+                    <div className="fns-version-check">
+                        <span role="status" className={check.error ? "fns-version-check-error" : ""}>
+                            {check.error || (check.done && !isNew ? $("ui.version.check_done") : "")}
+                        </span>
+                        <button type="button" disabled={check.busy || isUpgrading} onClick={check.onCheck}>
+                            {check.busy ? $("ui.version.checking") : $("ui.version.check_update")}
+                        </button>
+                    </div>
+                )}
             </div>
 
             {((history && history.length > 0) || changelog) && (
@@ -360,7 +391,7 @@ const VersionItem = ({
                 <div className="fns-upgrade-actions">
                     <button
                         className={`fns-upgrade-btn ${isUpgrading ? 'is-loading' : 'mod-cta'}`}
-                        disabled={isUpgrading}
+                        disabled={isUpgrading || check?.busy}
                         onClick={onUpgrade}
                     >
                         <LucideIcon 

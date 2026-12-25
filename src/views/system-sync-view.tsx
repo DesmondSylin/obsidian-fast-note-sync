@@ -1,5 +1,6 @@
 import { AutoStore, type AutoUnit } from "../lib/system_sync/auto-state";
 import { operationHost } from "./system-host";
+import { reloadGroups } from "../lib/system_sync/applier";
 import { App, ItemView, Notice, Platform, WorkspaceLeaf } from "obsidian";
 import * as React from "react";
 import { createRoot, type Root } from "react-dom/client";
@@ -135,9 +136,10 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
             return answer === 0 ? "include" : answer === 1 ? "continue" : "cancel";
         },
         prompt: async (plugins, reload) => {
-                const answer = await ask(app, t("apply"), [{ list: plugins }, ...(reload ? [{ text: t("reload_needed") }] : [])],
-                    [...(plugins.length ? [{ label: t("reload_plugins"), style: "primary" as const }] : []), { label: t("reload_app") }, { label: t("later") }]);
-                return { plugins: plugins.length && answer === 0 ? plugins : [], reloadApp: answer === (plugins.length ? 1 : 0) };
+                const choices = [...(plugins.length ? ["reload_plugins"] : []), ...(reload ? ["reload_app"] : []), "later"];
+                const answer = choices[await ask(app, t("apply"), [{ list: plugins }, ...(reload ? [{ text: t("reload_needed") }] : [])],
+                    choices.map(choice => ({ label: t(choice), style: choice === "reload_plugins" ? "primary" as const : undefined })))];
+                return { plugins: answer === "reload_plugins" ? plugins : [], reloadApp: answer === "reload_app" };
         },
     }), [app, plugin, profile, auto?.profile, client.autoSupported]);
     host.completed = plugin.systemCoordinator?.completed;
@@ -152,6 +154,7 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
             throw cause;
         };
         if (recalculate) cache.clear();
+        auto?.reconcileReloads();
         setLoadError("");
         const response = await client.request("SysProfileList").catch((cause: unknown) => failed(cause, setProfilesStatus));
         if (stale()) return;
@@ -390,9 +393,11 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
             return choices[answer];
         })).finally(() => focus.request("auto:" + item.key, "title"));
     };
+    const reloads = auto?.reloads ?? [];
+    const pendingReload = reloadGroups(reloads);
     const status = (item: Item): string => {
         const unit = enabled.get(autoKey(item));
-        return [item.category === "plugins" ? t("auto_data") : "", unit ?
+        return [item.rows.some(row => reloads.includes(row.unit_key)) ? t("reload_pending") : "", item.category === "plugins" ? t("auto_data") : "", unit ?
             t("auto_" + (plugin.settings.manualSyncEnabled ? "paused" : ["upload", "download"].includes(unit.phase) ? "transfer" : unit.reason ?? unit.phase)) : ""].filter(Boolean).join(" · ");
     };
     const escape = (handler: () => void) => (event: React.KeyboardEvent): void => {
@@ -517,6 +522,17 @@ export function SystemSyncPanel({ plugin }: { plugin: FastSync }): React.ReactEl
             </div>;
         })}
         </div>}
+        {auto && reloads.length > 0 && <div className="fns-system-decisions"><div className="fns-system-banner">
+            <strong>{t("reload_pending")}</strong>
+            {pendingReload.plugins.length > 0 && <>
+                <span>{t("reload_plugins_needed")} {pendingReload.plugins.join(", ")}</span>
+                <button type="button" data-focus="reload-plugins" ref={focus.ref("reload-plugins")} disabled={busy} onClick={() => void run(() => auto.reloadPlugins()).finally(() => focus.request("reload-plugins", "title"))}>{t("reload_plugins")}</button>
+            </>}
+            {pendingReload.app.length > 0 && <>
+                <span>{t("reload_needed")} {pendingReload.app.join(", ")}</span>
+                <button type="button" data-focus="reload-app" ref={focus.ref("reload-app")} disabled={busy} onClick={() => auto.reloadApp()}>{t("reload_app")}</button>
+            </>}
+        </div></div>}
         {readOnly && <p className="fns-system-banner">{t("readonly_notice")}</p>}
         {busy && rowsStatus === "ready" && <p className="fns-system-banner" role="status">{t("processing")}</p>}
         {error && <p className="fns-system-banner is-error" role="alert">{error}</p>}

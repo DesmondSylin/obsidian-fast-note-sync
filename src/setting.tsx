@@ -6,6 +6,7 @@ import { createRoot, Root } from "react-dom/client";
 
 import { parseRules, SyncRule, getPluginDir, debounce, showSyncNotice } from "./lib/utils/helpers";
 import { resetSettingSyncTime, rebuildAllHashes, clearAllHashes } from "./lib/sync/operator";
+import { AboutModal } from "./views/about-modal";
 import { SettingsView } from "./views/settings-view";
 import { RuleEditorModal } from "./views/rule-editor-modal";
 import { PathSuggestOptions } from "./views/path-suggest";
@@ -772,6 +773,14 @@ export class SettingTab extends PluginSettingTab {
             void this.startVersionInstall(val, installButton)
           }
         ).open()
+      }
+
+      // The sync menu hides the version entry by default, so keep the update check reachable here
+      // 同步菜单默认隐藏版本信息，因此在此保留检查更新的入口
+      const versionButton = debugDiv.createEl("button")
+      versionButton.setText($("ui.menu.plugin"))
+      versionButton.onclick = () => {
+        new AboutModal(this.app, this.plugin, "plugin").open()
       }
 
       const resetAllButton = debugDiv.createEl("button")

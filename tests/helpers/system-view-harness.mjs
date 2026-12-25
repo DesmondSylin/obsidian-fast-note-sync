@@ -32,7 +32,12 @@ export class Modal {
 }
 export class App {} export class ItemView {} export class WorkspaceLeaf {}
 export const Platform = { get isMobile() { return !!globalThis.mobile; } };
-export class Notice { constructor(message) { globalThis.notices.push(message); } }
+export class Notice {
+    constructor(message, duration) { this.message = message; this.duration = duration; this.containerEl = { isConnected: true }; globalThis.notices.push(message); globalThis.noticeObjects.push(this); }
+    setMessage(message) { this.message = message; }
+    hide() { this.containerEl.isConnected = false; }
+}
+globalThis.createFragment = () => new El("fragment");
 export function setIcon() {}
 `;
 
@@ -64,7 +69,7 @@ globalThis.ResizeObserver = class {
     disconnect() { observers.delete(this); }
 };
 export function resetGlobals() {
-    Object.assign(globalThis, { notices: [], dialogs: [], executed: [], executeGate: undefined, operationHost: undefined, mobile: false, otherDirs: [], focused: undefined });
+    Object.assign(globalThis, { notices: [], noticeObjects: [], dialogs: [], executed: [], executeGate: undefined, operationHost: undefined, mobile: false, otherDirs: [], focused: undefined });
 }
 resetGlobals();
 

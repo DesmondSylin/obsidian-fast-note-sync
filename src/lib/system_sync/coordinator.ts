@@ -31,7 +31,7 @@ export class SystemCoordinator {
     units = new Map<string, AutoUnit>();
     constructor(private readonly plugin: FastSync) {
         this.client = plugin.websocket.systemSync;
-        this.background = new BackgroundHost(plugin);
+        this.background = new BackgroundHost(plugin, () => this.emit());
         this.check = new AutoCheck(plugin.app.vault.adapter);
         this.ops = new SystemOperations(this.client, plugin.app.vault.adapter, this.background.host);
     }
@@ -48,6 +48,11 @@ export class SystemCoordinator {
         return () => { this.listeners.delete(fn); };
     };
     readonly snapshot = (): number => this.revision;
+    /** Units written in the background that still need a reload to take effect. */
+    get reloads(): string[] { return this.background.pending; }
+    reloadPlugins(): Promise<void> { return this.background.reloadPlugins(); }
+    reloadApp(): void { this.background.reloadApp(); }
+    reconcileReloads(): void { this.background.reconcile(); }
     private emit(): void { this.revision++; for (const fn of this.listeners) fn(); }
     private save(): void {
         if (this.scope !== this.store.scope) return;

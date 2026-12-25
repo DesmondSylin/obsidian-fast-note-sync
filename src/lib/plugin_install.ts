@@ -9,8 +9,35 @@ import { $ } from "../i18n/lang";
 
 const files = ["main.js", "styles.css", "manifest.json"];
 /** Fields read from the GitHub release response; each one is checked before use. */
-interface Release { tag_name?: string; draft?: boolean; prerelease?: boolean; assets?: { name: string; state: string }[] }
+interface Release { tag_name?: string; draft?: boolean; prerelease?: boolean; body?: string | null; assets?: { name: string; state: string }[] }
+export interface PluginUpdate { version: string; changelogContent: string }
+const releasesUrl = `https://api.github.com/repos/${releaseRepo}/releases`;
+const zipName = (tag: string) => `fast-note-sync-v${tag}.zip`;
+/** Only public, final releases carrying the archive this updater installs. */
+const installable = (release: Release | null, tag: string) => release?.tag_name === tag && release.draft === false &&
+    release.prerelease === false && Array.isArray(release.assets) && release.assets.some(a => a.name === zipName(tag) && a.state === "uploaded");
 const busy = new WeakSet<object>();
+
+/** Asks GitHub directly for installable releases newer than `current`, newest first. */
+export async function findPluginUpdates(current: string): Promise<PluginUpdate[]> {
+    const found = new Map<string, PluginUpdate>();
+    for (let page = 1, more = true; more; page++) {
+        const response = await requestUrl({ url: `${releasesUrl}?per_page=100&page=${page}`, headers: { "Cache-Control": "no-cache" }, throw: false });
+        if (response.status === 429 || (response.status === 403 && response.headers?.["x-ratelimit-remaining"] === "0")) {
+            throw Error($("ui.version.check_limited"));
+        }
+        const list = response.status === 200 ? response.json as (Release | null)[] : null;
+        if (!Array.isArray(list)) throw Error("HTTP " + response.status);
+        for (const release of list) {
+            const tag = customTag(release?.tag_name);
+            if (installable(release, tag) && compareCustom(tag, current) === 1) {
+                found.set(tag, { version: tag, changelogContent: typeof release?.body === "string" ? release.body : "" });
+            }
+        }
+        more = list.length === 100;
+    }
+    return [...found.values()].sort((a, b) => compareCustom(b.version, a.version) ?? 0);
+}
 
 export async function installPlugin(plugin: FastSync, input: string, progress: (message: string) => void,
     signal?: AbortSignal, stillCurrent = () => true): Promise<boolean> {
@@ -31,11 +58,10 @@ export async function installPlugin(plugin: FastSync, input: string, progress: (
         };
         check();
         progress($("setting.debug.version_installing"));
-        const zip = `fast-note-sync-v${tag}.zip`;
-        const response = await requestUrl({ url: `https://api.github.com/repos/${releaseRepo}/releases/tags/${tag}`, throw: false });
+        const zip = zipName(tag);
+        const response = await requestUrl({ url: `${releasesUrl}/tags/${tag}`, throw: false });
         const release = response.status === 200 ? response.json as Release | null : null;
-        if (release?.tag_name !== tag || release.draft !== false || release.prerelease !== false ||
-            !Array.isArray(release.assets) || !release.assets.some(a => a.name === zip && a.state === "uploaded")) {
+        if (!installable(release, tag)) {
             throw Error("Custom release unavailable: " + tag);
         }
         check();
